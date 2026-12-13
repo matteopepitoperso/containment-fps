@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CONTAINMENT — Tactical FPS</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============================ HUD ============================ -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div class="panel score-panel">
+        <div class="panel-label">SCORE</div>
+        <div id="score" class="big">0</div>
+        <div class="panel-sub">WAVE <b id="wave">1</b><span class="sep">//</span><b id="hostiles">0</b> HOSTILES</div>
+      </div>
+
+      <div id="killfeed"></div>
+    </div>
+
+    <div id="hitmarker"></div>
+
+    <div id="crosshair">
+      <span class="ch ch-t"></span>
+      <span class="ch ch-b"></span>
+      <span class="ch ch-l"></span>
+      <span class="ch ch-r"></span>
+      <span id="ch-dot"></span>
+    </div>
+
+    <div id="streak" class="hidden">
+      <div id="streak-title">UAV ONLINE</div>
+      <div id="streak-sub">ENEMY POSITIONS REVEALED</div>
+    </div>
+
+    <div id="wave-banner" class="hidden">
+      <span id="wave-banner-main">WAVE 1</span>
+      <span id="wave-banner-sub">HOSTILES INBOUND</span>
+    </div>
+
+    <div id="hud-bottom">
+      <div class="panel vitals">
+        <div class="vitals-top">
+          <span class="panel-label">VITALS</span>
+          <span id="health-num">100</span>
+        </div>
+        <div id="health-bar"><div id="health-fill"></div></div>
+        <div class="vitals-foot">
+          <span>OPERATOR · KESTREL</span>
+          <span id="health-status">STABLE</span>
+        </div>
+      </div>
+
+      <div class="panel radar-panel">
+        <canvas id="radar" width="180" height="180"></canvas>
+        <div id="radar-label">RECON · PASSIVE</div>
+      </div>
+
+      <div class="panel ammo-panel">
+        <div id="weapon-name">KA-7 ASSAULT RIFLE</div>
+        <div class="ammo-row">
+          <span id="ammo-mag">30</span>
+          <span class="ammo-slash">/</span>
+          <span id="ammo-reserve">210</span>
+        </div>
+        <div class="ammo-foot">
+          <span id="fire-mode">FULL AUTO</span>
+          <span id="reload-hint" class="hidden">RELOADING</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================== SCOPE ========================== -->
+  <div id="scope" class="hidden">
+    <div class="scope-reticle">
+      <span class="sr sr-h"></span>
+      <span class="sr sr-v"></span>
+      <span class="sr-dot"></span>
+      <span class="sr-tick t1"></span>
+      <span class="sr-tick t2"></span>
+      <span class="sr-tick b1"></span>
+      <span class="sr-tick b2"></span>
+      <span class="sr-tick l1"></span>
+      <span class="sr-tick r1"></span>
+    </div>
+    <div class="scope-meta">
+      <span>M-90 · 8× OPTIC</span>
+      <span>RMB RELEASE TO EXIT</span>
+    </div>
+  </div>
+
+  <div id="damage-flash"></div>
+  <div id="low-health"></div>
+  <div id="scanlines"></div>
+
+  <!-- ========================= SCREENS ========================= -->
+  <div id="screen-start" class="screen">
+    <div class="screen-bg"></div>
+    <div class="screen-inner">
+      <div class="kicker">SECTOR 7 <span>//</span> DOCKSIDE COURTYARD <span>//</span> 04:12 LOCAL</div>
+      <h1 class="title">CONTAIN<span>MENT</span></h1>
+      <p class="tagline">Hold the courtyard. Waves of hostiles, one operator, no extraction.</p>
+
+      <div class="start-actions">
+        <button id="btn-start" class="btn primary">DEPLOY</button>
+      </div>
+
+      <div class="controls">
+        <div class="ctrl"><span class="key">W A S D</span><span class="ctrl-name">MOVE</span></div>
+        <div class="ctrl"><span class="key">MOUSE</span><span class="ctrl-name">LOOK</span></div>
+        <div class="ctrl"><span class="key">LMB</span><span class="ctrl-name">FIRE</span></div>
+        <div class="ctrl"><span class="key">RMB</span><span class="ctrl-name">AIM DOWN SIGHTS</span></div>
+        <div class="ctrl"><span class="key">SHIFT</span><span class="ctrl-name">SPRINT</span></div>
+        <div class="ctrl"><span class="key">SPACE</span><span class="ctrl-name">JUMP</span></div>
+        <div class="ctrl"><span class="key">R</span><span class="ctrl-name">RELOAD</span></div>
+        <div class="ctrl"><span class="key">1 / 2</span><span class="ctrl-name">RIFLE / SNIPER</span></div>
+      </div>
+
+      <div class="note">Click DEPLOY to lock the mouse. Press ESC to pause.</div>
+    </div>
+  </div>
+
+  <div id="screen-pause" class="screen hidden">
+    <div class="screen-bg"></div>
+    <div class="screen-inner compact">
+      <div class="kicker">OPERATION SUSPENDED</div>
+      <h2 class="subtitle">PAUSED</h2>
+      <div class="pause-stats">
+        <span>SCORE <b id="pause-score">0</b></span>
+        <span>WAVE <b id="pause-wave">1</b></span>
+      </div>
+      <div class="buttons">
+        <button id="btn-resume" class="btn primary">RESUME</button>
+        <button id="btn-restart-pause" class="btn ghost">RESTART</button>
+      </div>
+      <div class="note">Mouse is released while paused.</div>
+    </div>
+  </div>
+
+  <div id="screen-over" class="screen hidden">
+    <div class="screen-bg"></div>
+    <div class="screen-inner compact">
+      <div class="kicker">SIGNAL LOST</div>
+      <h2 class="subtitle danger">OPERATOR DOWN</h2>
+      <div class="stats-grid">
+        <div class="stat"><span class="stat-label">SCORE</span><span class="stat-value" id="stat-score">0</span></div>
+        <div class="stat"><span class="stat-label">WAVE</span><span class="stat-value" id="stat-wave">1</span></div>
+        <div class="stat"><span class="stat-label">KILLS</span><span class="stat-value" id="stat-kills">0</span></div>
+        <div class="stat"><span class="stat-label">HEADSHOTS</span><span class="stat-value" id="stat-headshots">0</span></div>
+        <div class="stat"><span class="stat-label">BEST STREAK</span><span class="stat-value" id="stat-streak">0</span></div>
+        <div class="stat"><span class="stat-label">ACCURACY</span><span class="stat-value" id="stat-accuracy">0%</span></div>
+      </div>
+      <div class="buttons">
+        <button id="btn-restart" class="btn primary">REDEPLOY</button>
+      </div>
+      <div class="note">Every new run starts at wave 1. Killstreaks reset on death.</div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
