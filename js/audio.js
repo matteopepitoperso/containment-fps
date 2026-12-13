@@ -1,0 +1,211 @@
+export class AudioSystem {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.noiseBuffer = null;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.5;
+
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 18;
+    comp.ratio.value = 7;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.2;
+
+    this.master.connect(comp);
+    comp.connect(this.ctx.destination);
+
+    const len = Math.floor(this.ctx.sampleRate * 0.8);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = buf;
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  get t() {
+    return this.ctx ? this.ctx.currentTime : 0;
+  }
+
+  noise({ dur = 0.12, gain = 0.3, freq = 1800, type = 'lowpass', q = 0.8, delay = 0, rate = 1 } = {}) {
+    if (!this.ctx) return;
+    const t0 = this.t + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = rate;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
+  tone({ freq = 440, to = null, dur = 0.12, gain = 0.2, type = 'sine', delay = 0, attack = 0.004 } = {}) {
+    if (!this.ctx) return;
+    const t0 = this.t + delay;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (to !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  // ---------------------------------------------------------------- weapons
+
+  shot(kind = 'ar') {
+    if (!this.ctx) return;
+    const sniper = kind === 'sniper';
+    const t0 = this.t;
+
+    this.noise({
+      dur: sniper ? 0.38 : 0.13,
+      gain: sniper ? 0.6 : 0.34,
+      freq: sniper ? 1100 : 2200,
+      type: 'lowpass',
+      rate: sniper ? 0.7 : 1,
+    });
+    this.noise({
+      dur: sniper ? 0.1 : 0.035,
+      gain: sniper ? 0.34 : 0.2,
+      freq: sniper ? 3200 : 5200,
+      type: 'highpass',
+      delay: 0.006,
+    });
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(sniper ? 130 : 170, t0);
+    osc.frequency.exponentialRampToValueAtTime(sniper ? 32 : 52, t0 + 0.18);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(sniper ? 0.7 : 0.4, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + (sniper ? 0.3 : 0.14));
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + 0.32);
+
+    if (sniper) {
+      // mechanical bolt clack
+      this.noise({ dur: 0.05, gain: 0.14, freq: 2400, type: 'bandpass', q: 3, delay: 0.22 });
+    }
+  }
+
+  enemyShot(distance = 10) {
+    if (!this.ctx) return;
+    const fall = Math.max(0.05, 1 - distance / 70);
+    this.noise({ dur: 0.1, gain: 0.16 * fall, freq: 1400, type: 'lowpass', rate: 1.1 });
+    this.tone({ freq: 120, to: 42, dur: 0.12, gain: 0.12 * fall, type: 'triangle' });
+  }
+
+  hit(headshot) {
+    if (!this.ctx) return;
+    this.tone({ freq: headshot ? 1750 : 1050, dur: 0.06, gain: headshot ? 0.16 : 0.12, type: 'square', attack: 0.001 });
+    this.tone({ freq: headshot ? 2500 : 1500, dur: 0.05, gain: 0.08, type: 'sine', delay: 0.012 });
+    this.noise({ dur: 0.03, gain: 0.06, freq: 4000, type: 'highpass' });
+    if (headshot) this.tone({ freq: 3200, dur: 0.09, gain: 0.05, type: 'sine', delay: 0.03 });
+  }
+
+  kill() {
+    if (!this.ctx) return;
+    this.tone({ freq: 620, to: 880, dur: 0.1, gain: 0.1, type: 'triangle' });
+  }
+
+  empty() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.02, gain: 0.12, freq: 3200, type: 'bandpass', q: 6 });
+    this.tone({ freq: 260, dur: 0.03, gain: 0.06, type: 'square' });
+  }
+
+  reload(duration = 2.1) {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.04, gain: 0.12, freq: 2500, type: 'bandpass', q: 4 });
+    this.noise({ dur: 0.05, gain: 0.13, freq: 1800, type: 'bandpass', q: 3, delay: duration * 0.35 });
+    this.noise({ dur: 0.06, gain: 0.15, freq: 2600, type: 'bandpass', q: 3, delay: duration * 0.72 });
+    this.tone({ freq: 320, to: 210, dur: 0.06, gain: 0.05, type: 'square', delay: duration * 0.72 });
+  }
+
+  equip() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.05, gain: 0.1, freq: 2200, type: 'bandpass', q: 3 });
+    this.tone({ freq: 380, to: 520, dur: 0.07, gain: 0.06, type: 'triangle' });
+  }
+
+  // ---------------------------------------------------------------- player
+
+  damage() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.22, gain: 0.3, freq: 420, type: 'lowpass' });
+    this.tone({ freq: 90, to: 45, dur: 0.25, gain: 0.24, type: 'sine' });
+    this.tone({ freq: 1400, dur: 0.05, gain: 0.05, type: 'square', delay: 0.02 });
+  }
+
+  death() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.8, gain: 0.3, freq: 300, type: 'lowpass' });
+    this.tone({ freq: 220, to: 40, dur: 1.1, gain: 0.22, type: 'sine' });
+  }
+
+  footstep() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.055, gain: 0.045, freq: 380, type: 'lowpass', rate: 0.8 + Math.random() * 0.4 });
+  }
+
+  // ------------------------------------------------------------- killstreak
+
+  uav() {
+    if (!this.ctx) return;
+    [0, 0.11, 0.22].forEach((delay, i) => {
+      this.tone({ freq: 620 + i * 220, dur: 0.14, gain: 0.1, type: 'square', delay });
+    });
+    this.tone({ freq: 300, to: 600, dur: 0.5, gain: 0.05, type: 'sine', delay: 0.05 });
+  }
+
+  boost() {
+    if (!this.ctx) return;
+    this.tone({ freq: 300, to: 1250, dur: 0.4, gain: 0.12, type: 'sawtooth' });
+    this.tone({ freq: 450, to: 1700, dur: 0.4, gain: 0.06, type: 'square', delay: 0.04 });
+  }
+
+  wave() {
+    if (!this.ctx) return;
+    this.tone({ freq: 440, dur: 0.12, gain: 0.08, type: 'triangle' });
+    this.tone({ freq: 660, dur: 0.16, gain: 0.08, type: 'triangle', delay: 0.14 });
+  }
+
+  click() {
+    if (!this.ctx) return;
+    this.tone({ freq: 900, dur: 0.03, gain: 0.04, type: 'square' });
+  }
+}
