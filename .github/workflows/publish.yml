@@ -1,17 +1,26 @@
 name: Publish build
+
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+
 permissions:
   contents: write
+
 jobs:
   publish:
-    if: hashFiles('.publish/marker') != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Download build files
         run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker file. Nothing to publish."
+            exit 0
+          fi
           BASE="https://asn-entire-legend-bring.trycloudflare.com"
           FILES="index.html favicon.svg ARCHITECTURE.md css/style.css js/main.js js/player.js js/weapons.js js/world.js js/enemies.js js/effects.js js/gamepad.js js/hud.js js/audio.js"
           for f in $FILES; do
@@ -20,8 +29,15 @@ jobs:
           done
           grep -q "CONTAINMENT" index.html
           grep -q "Gamepad" js/gamepad.js
+          wc -c js/world.js js/gamepad.js
+
       - name: Commit
         run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker file. Nothing to commit."
+            exit 0
+          fi
           git config user.name "matteopepitoperso"
           git config user.email "matt.majnoni@gmail.com"
           git rm -r -q .publish
