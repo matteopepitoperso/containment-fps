@@ -10,24 +10,18 @@ const _aim = new THREE.Vector3();
 // Real anthropometry for a 1.78 m soldier, in metres. Every part of the model
 // is built from these numbers, so the bots keep human proportions.
 const BODY = {
-  height: 1.78,
-  crown: 1.775,
   chin: 1.545,
   eye: 1.683,
   neck: 1.50,
   shoulderY: 1.44,
   shoulderX: 0.175,
-  chestY: 1.30,
-  waistY: 1.10,
   hipY: 0.94,
-  kneeY: 0.50,
-  ankleY: 0.09,
-  upperArm: 0.29,
-  forearm: 0.26,
   thigh: 0.44,
   shin: 0.41,
-  foot: 0.27,
 };
+
+// Arm joints are solved for a 0.29 m upper arm and a 0.26 m forearm.
+// Right: 0.294 / 0.260. Left: 0.290 / 0.260.
 
 const BOT_TYPES = {
   grunt: {
@@ -151,36 +145,6 @@ function camoTexture(key, colors) {
   }, { repeat: 0.9 });
 }
 
-// Weave height, turned into a tangent space normal map.
-function normalFromHeight(canvas, strength) {
-  const w = canvas.width;
-  const h = canvas.height;
-  const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
-  const out = document.createElement('canvas');
-  out.width = w;
-  out.height = h;
-  const ctx = out.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const at = (x, y) => src[((((y % h) + h) % h) * w + (((x % w) + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const nx = (at(x - 1, y) - at(x + 1, y)) * strength;
-      const ny = (at(x, y + 1) - at(x, y - 1)) * strength;
-      const len = Math.hypot(nx, ny, 1);
-      const i = (y * w + x) * 4;
-      img.data[i] = (nx / len * 0.5 + 0.5) * 255;
-      img.data[i + 1] = (ny / len * 0.5 + 0.5) * 255;
-      img.data[i + 2] = (1 / len * 0.5 + 0.5) * 255;
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(out);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 2);
-  return t;
-}
-
 // Skin detail is a light neutral map, so the material colour sets the tone.
 function skinDetail() {
   return canvasTexture('skin-detail', 128, 128, (g, w, h) => {
@@ -273,15 +237,6 @@ function sphere(parent, r, mat, x, y, z, sx = 1, sy = 1, sz = 1, seg = 12) {
   );
   mesh.position.set(x, y, z);
   mesh.scale.set(sx, sy, sz);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function capsule(parent, radius, length, mat, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 10), mat);
-  mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   parent.add(mesh);
@@ -752,8 +707,8 @@ class Enemy {
       g.add(arm);
       sphere(arm, 0.055, this.bodyMat, 0, -0.01, 0, 1, 1, 1, 10);
 
-      const elbow = side === 1 ? [0.035, -0.26, -0.02] : [0.085, -0.18, -0.24];
-      const wrist = side === 1 ? [-0.075, -0.16, -0.15] : [0.255, -0.08, -0.47];
+      const elbow = side === 1 ? [0.075, -0.275, 0.075] : [0.122, -0.155, -0.213];
+      const wrist = side === 1 ? [-0.085, -0.17, -0.10] : [0.245, -0.08, -0.43];
 
       segment(arm, 0, 0, 0, elbow[0], elbow[1], elbow[2], 0.060, 0.050, this.bodyMat);
       sphere(arm, 0.047, this.bodyMat, elbow[0], elbow[1], elbow[2], 1, 1, 1, 10);
@@ -813,7 +768,7 @@ class Enemy {
 
     // --- rifle, shouldered and pointing forward
     this.gun = new THREE.Group();
-    this.gun.position.set(0.11, 1.37, -0.26);
+    this.gun.position.set(0.10, 1.36, -0.20);
     g.add(this.gun);
     part(this.gun, 0.058, 0.095, 0.26, this.gunMat, 0, 0, 0);
     part(this.gun, 0.05, 0.10, 0.20, this.gunMat, 0, -0.012, 0.20);
@@ -875,9 +830,6 @@ class Enemy {
     for (const m of mergeStaticMeshes(this.group)) {
       m.userData = { enemy: this, part: 'body' };
     }
-
-    // the breathing torso mesh is part of the merged body now
-    this.torso = null;
 
     this._hitParts = [];
     this.group.traverse((o) => {
@@ -1252,7 +1204,10 @@ class Enemy {
     const duck = this.duck;
 
     this.group.position.copy(this.position);
-    this.group.position.y -= this.flinch * 0.03 + duck * 0.3;
+    // keep the boots on the floor when the legs fold in a crouch
+    this.group.position.y -= this.flinch * 0.03 + duck * 0.198;
+    // a small rise on each step stops the swinging boot dipping through the floor
+    this.group.position.y += Math.abs(Math.sin(this.gait)) * this.gaitAmp * 0.06;
     // the body tips forward as it goes down behind the wall
     this.group.rotation.set(this.flinch * 0.1 + duck * 0.14, this.yaw, this.lean, 'YXZ');
 
@@ -1281,8 +1236,8 @@ class Enemy {
     this.legL.rotation.x = Math.sin(this.gait) * amp + 0.05 + this.duck * 0.95;
     this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp + 0.05 + this.duck * 0.95;
     // the knee folds behind on the back swing, the foot lifts going forward
-    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.12 - this.duck * 1.5;
-    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.12 - this.duck * 1.5;
+    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.05 - this.duck * 1.5;
+    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.05 - this.duck * 1.5;
 
     // the free arm swings, the gun arm only bounces
     this.armL.rotation.x = -0.05 + Math.sin(this.gait + Math.PI) * amp * 0.5;
@@ -1296,9 +1251,8 @@ class Enemy {
       }
     }
 
-    // breathing and small weight shifts while standing still
+    // small weight shifts while standing still
     const idle = 1 - this.gaitAmp;
-    if (this.torso) this.torso.position.y = 1.29 + Math.sin(this.animTime * 1.6) * 0.007 * idle;
     const sway = Math.sin(this.animTime * 0.9) * 0.012 * idle;
     this.armL.rotation.z = 0.02 + sway;
     this.armR.rotation.z = -0.02 - sway;
@@ -1321,7 +1275,7 @@ class Enemy {
     const aimY = THREE.MathUtils.clamp(this.aimOffset, -0.7, 0.7);
     this.gun.rotation.y += (aimY - this.gun.rotation.y) * Math.min(1, dt * 8);
     this.gun.rotation.x = -this.gunKick * 0.28;
-    this.gun.position.z = -0.26 + this.gunKick * 0.05;
+    this.gun.position.z = -0.20 + this.gunKick * 0.05;
     this.armR.rotation.y = this.armBaseR + this.gun.rotation.y * 0.65;
     this.armL.rotation.y = this.armBaseL + this.gun.rotation.y * 0.65;
 
@@ -1336,22 +1290,25 @@ class Enemy {
     const fall = (1 - (1 - t) ** 2) * (1 + Math.sin(t * Math.PI) * 0.08);
 
     // the knees give way first, then the body drops one of four ways
-    this.kneeL.rotation.x = -fall * 1.15;
-    this.kneeR.rotation.x = -fall * 0.85;
-    this.legL.rotation.x = fall * 0.3;
-    this.legR.rotation.x = -fall * 0.2;
+    // keep the legs close to straight, or the bent shins swing under the floor
+    this.kneeL.rotation.x = -fall * 0.35;
+    this.kneeR.rotation.x = -fall * 0.25;
+    this.legL.rotation.x = fall * 0.12;
+    this.legR.rotation.x = -fall * 0.06;
     this.group.rotation.set(0, this.yaw, 0, 'YXZ');
     if (this.deathDir === 0) this.group.rotation.x = fall * 1.5;
     else if (this.deathDir === 1) this.group.rotation.x = -fall * 1.45;
     else this.group.rotation.z = (this.deathDir === 2 ? 1 : -1) * fall * 1.45;
     this.group.rotation.z += this.deathSpin * fall * 0.25;
-    this.group.position.y = this.position.y - t * 0.1;
+    // the body swings around the feet, so lift it as it goes flat
+    this.group.position.y = this.position.y + fall * 0.35 - t * 0.1;
 
     // limp neck and arms as the body goes down
     this.headGroup.rotation.set(fall * 0.35, this.lookYaw * (1 - t), fall * 0.25);
     this.armL.rotation.x = -fall * 0.9;
     this.armR.rotation.x = -fall * 0.5;
-    this.gun.rotation.x = -fall * 0.7;
+    // a backward fall would drive the muzzle through the floor
+    this.gun.rotation.x = this.deathDir === 1 ? fall * 0.9 : -fall * 0.7;
 
     if (this.deathTimer > 3.2) {
       if (!this._fading) {
