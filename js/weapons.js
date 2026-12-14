@@ -333,6 +333,14 @@ export class Weapons {
 
     this.root.scale.setScalar(0.72);
     this.models = { ar: buildAR(), sniper: buildSniper() };
+    // the new room environment must reach the viewmodel metal as well
+    for (const model of Object.values(this.models)) {
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) if ('envMapIntensity' in m) m.envMapIntensity = 1.2;
+      });
+    }
     this.root.add(this.models.ar);
     this.root.add(this.models.sniper);
     this.models.sniper.visible = false;
@@ -604,7 +612,9 @@ export class Weapons {
       const data = hit.object.userData;
 
       if (data && data.enemy && !data.enemy.dead) {
-        const head = data.part === 'head';
+        // the visor is tagged directly; helmet hits are checked against the
+        // animated head bone because the body is a single skinned mesh
+        const head = data.part === 'head' || data.enemy.isHeadshot(hit.point);
         const damage = def.damage * (head ? def.headMult : 1);
         const killed = data.enemy.takeHit(damage, head);
         if (hit.face) {

@@ -169,7 +169,7 @@ export function buildLevel(world) {
   // ------------------------------------------------------------ atmosphere
 
   scene.background = new THREE.Color(0x54636c);
-  scene.fog = new THREE.Fog(0x7c8a90, 58, 210);
+  scene.fog = new THREE.FogExp2(0x7c8a90, 0.0058);
 
   {
     const canvas = document.createElement('canvas');
@@ -248,21 +248,21 @@ export function buildLevel(world) {
 
   // ---------------------------------------------------------------- lights
 
-  const hemi = new THREE.HemisphereLight(0xa6c0d4, 0x45403a, 0.4);
+  const hemi = new THREE.HemisphereLight(0xa6c0d4, 0x45403a, 0.45);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xffd9bd, 4.0);
   sun.position.set(62, 20, 26);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -58;
-  sun.shadow.camera.right = 58;
-  sun.shadow.camera.top = 58;
-  sun.shadow.camera.bottom = -58;
+  sun.shadow.camera.left = -42;
+  sun.shadow.camera.right = 42;
+  sun.shadow.camera.top = 42;
+  sun.shadow.camera.bottom = -42;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 190;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.05;
+  sun.shadow.camera.far = 160;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
   scene.add(sun.target);
 

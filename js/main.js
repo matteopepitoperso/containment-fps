@@ -13,6 +13,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: false,
+  antialias: true,
   powerPreference: 'high-performance',
 });
 // Render scale is adjusted at runtime to hold the frame rate on weaker laptops.
@@ -31,10 +33,10 @@ renderer.setPixelRatio(BASE_DPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// The sun and the whole level are static, so the shadow map is drawn once.
+// Bots animate, so the sun map is refreshed once per frame before the composer.
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Count every draw call in a frame, not only the last post pass.
 renderer.info.autoReset = false;
@@ -91,7 +93,21 @@ const GradeShader = {
 const composer = new EffectComposer(renderer);
 composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 composer.setSize(window.innerWidth, window.innerHeight);
-composer.addPass(new RenderPass(scene, camera));
+// SSAOPass draws the beauty, normal and depth buffers itself, so the plain
+// RenderPass only runs when SSAO is switched off on a low frame rate.
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const ssaoPass = new SSAOPass(
+  scene,
+  camera,
+  window.innerWidth,
+  window.innerHeight,
+);
+ssaoPass.kernelRadius = 8;
+ssaoPass.minDistance = 0.002;
+ssaoPass.maxDistance = 0.1;
+composer.addPass(ssaoPass);
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -119,6 +135,8 @@ function applyRenderScale() {
   composer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  ssaoPass.enabled = renderScale > 0.72;
+  renderPass.enabled = !ssaoPass.enabled;
   smaaPass.enabled = renderScale > 0.86;
   bloomPass.enabled = renderScale > 0.72;
   perf.scale = renderScale;
@@ -144,6 +162,7 @@ const game = {
   waveBreak: 0,
   waveCountdown: 0,
   spawnTimer: 0,
+  modelErrorShown: false,
   maxAlive: 8,
 };
 
@@ -153,46 +172,15 @@ const audio = new AudioSystem();
 const hud = new HUD();
 const gamepad = new GamepadInput();
 const world = new World(scene);
-renderer.shadowMap.needsUpdate = true;
 
-// A small studio-like environment gives metal, glass and concrete real reflections.
+// RoomEnvironment + PMREM gives the armour, glass and rifle a real studio
+// reflection instead of flat ambient light.
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x27313a);
-
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(40, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0x3b4d5e, side: THREE.BackSide }),
-  );
-  envScene.add(sky);
-
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshBasicMaterial({ color: 0x3a3128 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -1.2;
-  envScene.add(ground);
-
-  const sun = new THREE.Mesh(
-    new THREE.PlaneGeometry(26, 26),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(8.4, 5.4, 3.3) }),
-  );
-  sun.position.set(22, 9, 16);
-  sun.lookAt(0, 0, 0);
-  envScene.add(sun);
-
-  const fill = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 16),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.95, 1.25) }),
-  );
-  fill.position.set(-12, 8, 10);
-  fill.lookAt(0, 0, 0);
-  envScene.add(fill);
-
-  const target = pmrem.fromScene(envScene, 0.14);
+  const room = new RoomEnvironment();
+  const target = pmrem.fromScene(room, 0.04);
   scene.environment = target.texture;
+  room.dispose();
   pmrem.dispose();
 }
 const player = new Player(camera, world, audio, hud, canvas, gamepad);
@@ -320,6 +308,19 @@ function startWave(n) {
 
 function spawnBot() {
   if (game.waveQueue <= 0) return;
+  if (enemies.modelError) {
+    if (!game.modelErrorShown) {
+      game.modelErrorShown = true;
+      hud.showBanner('SOLDIER MODEL FAILED', 'CHECK YOUR CONNECTION AND RESTART', 8000);
+    }
+    game.spawnTimer = 1;
+    return;
+  }
+  // the hosted model is a one time network load; hold the wave until it is ready
+  if (!enemies.ready) {
+    game.spawnTimer = 0.3;
+    return;
+  }
   if (enemies.aliveCount >= game.maxAlive) {
     game.spawnTimer = 0.5;
     return;
@@ -419,6 +420,7 @@ function startGame() {
   game.waveBreak = 0;
   game.waveCountdown = 0;
   game.spawnTimer = 0;
+  game.modelErrorShown = false;
 
   enemies.clear();
   clearPickups();
@@ -599,6 +601,8 @@ function animate() {
   }
 
   gradePass.uniforms.time.value = performance.now() * 0.001;
+  // one dynamic shadow pass per frame, shared by SSAO and the beauty pass
+  renderer.shadowMap.needsUpdate = true;
   renderer.info.reset();
   composer.render(dt);
   updatePerfReadout(rawDt);
@@ -611,7 +615,7 @@ hud.showScreen('start');
 animate();
 
 // Small debug handle for automated checks from the browser console.
-window.__game = { game, player, weapons, enemies, world, renderer, perf, startGame, resumeGame };
+window.__game = { game, player, weapons, enemies, world, renderer, composer, ssaoPass, renderPass, perf, startGame, resumeGame };
 
 if (new URLSearchParams(window.location.search).has('autostart')) {
   setTimeout(startGame, 200);
