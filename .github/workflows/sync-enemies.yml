@@ -1,0 +1,27 @@
+name: sync-enemies
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-enemies.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull the current build from the live site
+        run: |
+          set -euo pipefail
+          curl -fsS https://containment-fps-8nli4p.freebuff.site/js/enemies.js -o js/enemies.js
+          curl -fsS https://containment-fps-8nli4p.freebuff.site/js/audio.js -o js/audio.js
+          git config user.name "containment-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add js/enemies.js js/audio.js
+          if git diff --cached --quiet; then
+            echo "already in sync"
+            exit 0
+          fi
+          git commit -m "Make enemies move and react like people"
+          git push
