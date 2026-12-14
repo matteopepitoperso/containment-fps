@@ -1,0 +1,20 @@
+name: sync-live
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull files from the live site
+        run: |
+          set -e
+          for f in js/main.js js/enemies.js js/audio.js js/weapons.js js/level.js; do
+            curl -fsSL "https://containment-fps-8nli4p.freebuff.site/$f" -o "$f"
+          done
+          git config user.name "live-sync"
+          git config user.email "sync@example.com"
+          git add js
+          git commit -m "Match the live build: adaptive resolution, contact shadows, softer dust" || echo "nothing to commit"
+          git push
