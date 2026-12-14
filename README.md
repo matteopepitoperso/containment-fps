@@ -4,7 +4,7 @@ A fast, Call of Duty-style first-person shooter that runs in the browser.
 Hold a dockside courtyard against endless waves of hostiles. Built with
 Three.js and plain JavaScript. There is no build step.
 
-**[Play CONTAINMENT in your browser](https://matteopepitoperso.github.io/containment-fps/)**
+**[Play CONTAINMENT in your browser](https://containment-fps-8nli4p.freebuff.site/)**
 
 ![Gameplay](docs/media/gameplay.png)
 

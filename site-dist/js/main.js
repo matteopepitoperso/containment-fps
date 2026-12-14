@@ -41,6 +41,14 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Count every draw call in a frame, not only the last post pass.
 renderer.info.autoReset = false;
 
+// A lost GPU context leaves the canvas black. Explain it instead of freezing.
+canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  window.__showBootError?.(
+    'The graphics device stopped. Reload the page. If it happens again, add ?safe to the address.',
+  );
+});
+
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
   62,
@@ -128,6 +136,9 @@ const smaaPass = new SMAAPass(
 composer.addPass(smaaPass);
 
 const perf = { fps: 60, scale: 1 };
+// ?safe turns off the post processing chain. It is the fallback for a GPU
+// that shows a black frame with SSAO or SMAA enabled.
+let postSafeMode = new URLSearchParams(window.location.search).has('safe');
 
 function applyRenderScale() {
   const dpr = BASE_DPR * renderScale;
@@ -135,14 +146,15 @@ function applyRenderScale() {
   composer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  ssaoPass.enabled = renderScale > 0.72;
+  ssaoPass.enabled = !postSafeMode && renderScale > 0.72;
   renderPass.enabled = !ssaoPass.enabled;
-  smaaPass.enabled = renderScale > 0.86;
-  bloomPass.enabled = renderScale > 0.72;
+  smaaPass.enabled = !postSafeMode && renderScale > 0.86;
+  bloomPass.enabled = !postSafeMode && renderScale > 0.72;
   perf.scale = renderScale;
 }
 
 applyRenderScale();
+
 
 // ----------------------------------------------------------------- game state
 
@@ -488,6 +500,8 @@ let perfHold = 0;
 let perfWarmup = 3;
 
 function adaptRenderScale(rawDt) {
+  if (postSafeMode) return;
+
   // ignore the first seconds: shader compiles and level uploads are not steady state
   if (perfWarmup > 0) {
     perfWarmup -= rawDt;
@@ -610,12 +624,13 @@ function animate() {
 
 // ---------------------------------------------------------------------- boot
 
+document.getElementById('boot-error')?.classList.add('hidden');
 updateMenuCamera(0.016);
 hud.showScreen('start');
 animate();
 
 // Small debug handle for automated checks from the browser console.
-window.__game = { game, player, weapons, enemies, world, renderer, composer, ssaoPass, renderPass, perf, startGame, resumeGame };
+window.__game = { game, player, weapons, enemies, world, renderer, composer, ssaoPass, renderPass, perf, safeMode: () => postSafeMode, startGame, resumeGame };
 
 if (new URLSearchParams(window.location.search).has('autostart')) {
   setTimeout(startGame, 200);

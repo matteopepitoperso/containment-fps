@@ -134,6 +134,7 @@
       </div>
 
       <div class="note">Click DEPLOY for mouse and sound. Walk over enemy ammo crates to take the rounds. Controller: left stick move, right stick look, R2 fire, L2 aim, Square reload, L1 crouch, Triangle swap, Options pause.</div>
+      <div class="note safe-hint">Screen stays black? <button id="btn-safe" type="button">Try safe mode</button>.</div>
     </div>
   </div>
 
@@ -174,6 +175,46 @@
     </div>
   </div>
 
+  <div id="boot-error" class="hidden" role="alert">
+    <div class="boot-card">
+      <div class="kicker">CONTAINMENT <span>//</span> START FAILED</div>
+      <h2 class="boot-title">NO SIGNAL</h2>
+      <p id="boot-error-text">The game did not start. Check your internet connection, then reload.</p>
+      <button id="btn-boot-reload" class="btn primary" type="button">RELOAD</button>
+    </div>
+  </div>
+
+  <script>
+    // A failed module load or a dead WebGL context leaves a black canvas.
+    // This classic script reports the problem even when main.js never runs.
+    (function () {
+      var box = document.getElementById('boot-error');
+      var msg = document.getElementById('boot-error-text');
+      function show(text) {
+        if (!box) return;
+        if (text && msg) msg.textContent = text;
+        box.classList.remove('hidden');
+        var start = document.getElementById('screen-start');
+        if (start) start.classList.add('hidden');
+      }
+      window.__showBootError = show;
+      var btn = document.getElementById('btn-boot-reload');
+      if (btn) btn.addEventListener('click', function () { location.reload(); });
+      var safeBtn = document.getElementById('btn-safe');
+      if (safeBtn) safeBtn.addEventListener('click', function () {
+        location.href = location.pathname + '?safe';
+      });
+      if (location.protocol === 'file:') {
+        show('Open the game from a web address, not a file. Serve the folder and open http://localhost:3000.');
+        return;
+      }
+      setTimeout(function () {
+        if (!window.__game) {
+          show('The game did not start. The Three.js engine loads from the internet. Check your connection and reload. If the screen stays black, add ?safe to the address.');
+        }
+      }, 15000);
+    })();
+  </script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
