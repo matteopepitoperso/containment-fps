@@ -7,8 +7,8 @@
   --accent-soft: rgba(245, 197, 66, 0.18);
   --danger: #ff4b38;
   --green: #9fe870;
-  --panel-bg: rgba(8, 13, 11, 0.58);
-  --panel-line: rgba(220, 229, 214, 0.16);
+  --panel-bg: rgba(5, 9, 8, 0.8);
+  --panel-line: rgba(220, 229, 214, 0.2);
   --font: "Bahnschrift", "DIN Alternate", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", sans-serif;
   --mono: "SFMono-Regular", "Cascadia Mono", Menlo, Consolas, monospace;
 }
@@ -61,7 +61,8 @@ html, body {
   position: relative;
   background: var(--panel-bg);
   border: 1px solid var(--panel-line);
-  backdrop-filter: blur(3px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
 }
 

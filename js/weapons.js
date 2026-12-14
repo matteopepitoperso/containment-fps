@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const WEAPON_DEFS = {
   ar: {
@@ -83,9 +84,35 @@ function addBox(parent, w, h, d, material, x, y, z, rx = 0, ry = 0, rz = 0) {
 }
 
 function addCylinder(parent, radius, length, material, x, y, z) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 12), material);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 14), material);
   mesh.position.set(x, y, z);
   mesh.rotation.x = Math.PI / 2;
+  mesh.castShadow = false;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addRounded(parent, w, h, d, material, x, y, z, radius = 0.01) {
+  const r = Math.min(radius, Math.min(w, h, d) * 0.45);
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = false;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addSphere(parent, radius, material, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 10), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = false;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCapsule(parent, radius, length, material, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 3, 8), material);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(rx, ry, rz);
   mesh.castShadow = false;
   parent.add(mesh);
   return mesh;
@@ -118,65 +145,147 @@ function attachFlash(group, position, size = 0.42) {
 
 function buildAR() {
   const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x464e50, metalness: 0.3, roughness: 0.5 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x262c2e, metalness: 0.25, roughness: 0.6 });
-  const tan = new THREE.MeshStandardMaterial({ color: 0x7d7358, metalness: 0.05, roughness: 0.85 });
-  const glove = new THREE.MeshStandardMaterial({ color: 0x3f3a2d, roughness: 0.95 });
-  const dot = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x23282a, metalness: 0.82, roughness: 0.32 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x3a4142, metalness: 0.9, roughness: 0.26 });
+  const polymer = new THREE.MeshStandardMaterial({ color: 0x151819, metalness: 0.12, roughness: 0.6 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0x5b523e, metalness: 0.28, roughness: 0.55 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0x2c3127, metalness: 0.04, roughness: 0.92 });
+  const lens = new THREE.MeshBasicMaterial({ color: 0x6f9db0 });
+  const dot = new THREE.MeshBasicMaterial({ color: 0xff2a12 });
 
-  addBox(g, 0.085, 0.11, 0.4, metal, 0, 0, -0.02);
-  addBox(g, 0.062, 0.032, 0.46, dark, 0, 0.073, -0.03);
-  addBox(g, 0.078, 0.08, 0.26, tan, 0, 0.006, -0.3);
-  addBox(g, 0.08, 0.085, 0.22, dark, 0, -0.005, 0.28);
-  addBox(g, 0.055, 0.2, 0.1, dark, 0, -0.15, 0.06, -0.12);
-  addBox(g, 0.046, 0.14, 0.06, tan, 0, -0.12, 0.17, 0.22);
-  addCylinder(g, 0.017, 0.34, dark, 0, 0.022, -0.44);
-  addBox(g, 0.055, 0.055, 0.12, metal, 0, 0.022, -0.61);
-  addBox(g, 0.022, 0.05, 0.04, dark, 0, 0.105, -0.44);
-  addBox(g, 0.058, 0.05, 0.04, dark, 0, 0.105, 0.1);
-  addBox(g, 0.014, 0.014, 0.014, dot, 0, 0.122, 0.1);
-  addBox(g, 0.02, 0.02, 0.09, metal, 0.055, 0.04, 0.02);
-  addBox(g, 0.085, 0.1, 0.13, glove, 0, -0.09, -0.24);
-  addBox(g, 0.08, 0.11, 0.1, glove, 0, -0.08, 0.19);
+  // receiver and top rail
+  addRounded(g, 0.086, 0.115, 0.36, gunmetal, 0, 0, 0.02, 0.012);
+  addRounded(g, 0.072, 0.05, 0.34, gunmetal, 0, 0.072, 0, 0.01);
+  addRounded(g, 0.056, 0.024, 0.42, polymer, 0, 0.104, -0.02, 0.008);
+  for (let i = 0; i < 8; i++) {
+    addBox(g, 0.06, 0.012, 0.012, polymer, 0, 0.118, -0.19 + i * 0.045);
+  }
 
-  attachFlash(g, new THREE.Vector3(0, 0.022, -0.69), 0.42);
+  // handguard with vents
+  addRounded(g, 0.078, 0.088, 0.3, tan, 0, 0.004, -0.32, 0.016);
+  for (const vz of [-0.4, -0.32, -0.24]) {
+    addBox(g, 0.088, 0.012, 0.05, polymer, 0, 0.03, vz);
+    addBox(g, 0.088, 0.012, 0.05, polymer, 0, -0.03, vz);
+  }
+  addCylinder(g, 0.014, 0.36, steel, 0, 0.022, -0.56);
+  addCylinder(g, 0.023, 0.1, steel, 0, 0.022, -0.74);
+  for (const mz of [-0.71, -0.74, -0.77]) {
+    addBox(g, 0.05, 0.012, 0.014, polymer, 0, 0.022, mz);
+  }
+  addBox(g, 0.034, 0.055, 0.05, steel, 0, 0.045, -0.47);
+  addRounded(g, 0.07, 0.1, 0.09, polymer, 0, -0.08, -0.31, 0.02);
+
+  // optic
+  addRounded(g, 0.042, 0.035, 0.11, gunmetal, 0, 0.128, -0.02, 0.008);
+  addCylinder(g, 0.033, 0.13, polymer, 0, 0.16, -0.02);
+  addCylinder(g, 0.038, 0.016, steel, 0, 0.16, -0.085);
+  addCylinder(g, 0.038, 0.016, steel, 0, 0.16, 0.045);
+  addCylinder(g, 0.029, 0.006, lens, 0, 0.16, -0.094);
+  addCylinder(g, 0.0085, 0.004, dot, 0, 0.16, 0.054);
+
+  // charging handle, ejection port, trigger guard
+  addBox(g, 0.05, 0.022, 0.05, steel, 0.02, 0.072, 0.19);
+  addBox(g, 0.008, 0.04, 0.09, polymer, 0.045, 0.02, 0.03);
+  addBox(g, 0.05, 0.014, 0.1, polymer, 0, -0.07, 0.08);
+  addBox(g, 0.016, 0.05, 0.014, polymer, 0, -0.045, 0.03);
+
+  // curved magazine
+  addRounded(g, 0.054, 0.09, 0.062, polymer, 0, -0.1, 0.045, 0.012).rotation.x = -0.12;
+  addRounded(g, 0.052, 0.09, 0.06, polymer, 0, -0.18, 0.066, 0.012).rotation.x = -0.26;
+  addRounded(g, 0.05, 0.085, 0.058, polymer, 0, -0.26, 0.097, 0.012).rotation.x = -0.4;
+  addBox(g, 0.05, 0.012, 0.05, tan, 0, -0.3, 0.11);
+
+  // pistol grip and stock
+  addRounded(g, 0.05, 0.14, 0.072, polymer, 0, -0.14, 0.17, 0.014).rotation.x = 0.3;
+  addBox(g, 0.04, 0.09, 0.012, tan, 0.005, -0.19, 0.195);
+  addCylinder(g, 0.026, 0.2, steel, 0, 0.012, 0.28);
+  addRounded(g, 0.07, 0.12, 0.06, polymer, 0, 0.004, 0.39, 0.018);
+  addBox(g, 0.055, 0.035, 0.14, polymer, 0, 0.052, 0.34);
+
+  // gloved hands
+  addRounded(g, 0.075, 0.095, 0.09, glove, 0.002, -0.15, 0.17, 0.026);
+  for (let i = 0; i < 3; i++) {
+    addCapsule(g, 0.0125, 0.05, glove, -0.027 + i * 0.027, -0.135, 0.118, 0, 0, Math.PI / 2);
+  }
+  addCapsule(g, 0.014, 0.06, glove, 0.036, -0.105, 0.152, 0.4, 0, 0.5);
+
+  addRounded(g, 0.07, 0.06, 0.1, glove, 0, -0.14, -0.31, 0.022);
+  for (let i = 0; i < 4; i++) {
+    addCapsule(g, 0.0115, 0.045, glove, -0.04 + i * 0.027, -0.1, -0.33, 0, 0, Math.PI / 2);
+  }
+  addCapsule(g, 0.013, 0.055, glove, 0.043, -0.13, -0.28, 0.2, 0, -0.7);
+
+  attachFlash(g, new THREE.Vector3(0, 0.022, -0.82), 0.36);
   return g;
 }
 
 function buildSniper() {
   const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x4e5949, metalness: 0.3, roughness: 0.52 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a302f, metalness: 0.25, roughness: 0.62 });
-  const tan = new THREE.MeshStandardMaterial({ color: 0x767253, metalness: 0.05, roughness: 0.9 });
-  const glove = new THREE.MeshStandardMaterial({ color: 0x3f3a2d, roughness: 0.95 });
-  const lens = new THREE.MeshBasicMaterial({ color: 0x7fb6d6 });
+  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x222829, metalness: 0.85, roughness: 0.3 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x39403f, metalness: 0.9, roughness: 0.24 });
+  const polymer = new THREE.MeshStandardMaterial({ color: 0x141818, metalness: 0.1, roughness: 0.62 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0x565b3f, metalness: 0.22, roughness: 0.6 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0x2c3127, metalness: 0.04, roughness: 0.92 });
+  const lens = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
+  const lensBack = new THREE.MeshBasicMaterial({ color: 0x3c6a7a });
 
-  addBox(g, 0.075, 0.1, 0.6, metal, 0, 0, 0.02);
-  addBox(g, 0.085, 0.1, 0.32, tan, 0, 0, 0.36);
-  addBox(g, 0.05, 0.055, 0.16, dark, 0, 0.1, 0.28);
-  addCylinder(g, 0.017, 0.62, dark, 0, 0.02, -0.58);
-  addBox(g, 0.05, 0.05, 0.12, metal, 0, 0.02, -0.92);
-  addCylinder(g, 0.034, 0.34, dark, 0, 0.115, -0.02);
-  addCylinder(g, 0.044, 0.05, metal, 0, 0.115, -0.19);
-  addCylinder(g, 0.044, 0.05, metal, 0, 0.115, 0.15);
-  addCylinder(g, 0.028, 0.012, lens, 0, 0.115, -0.217);
-  addBox(g, 0.03, 0.06, 0.05, dark, 0, 0.06, -0.12);
-  addBox(g, 0.03, 0.06, 0.05, dark, 0, 0.06, 0.08);
-  addBox(g, 0.05, 0.14, 0.1, dark, 0, -0.11, 0.1, -0.1);
-  addBox(g, 0.05, 0.14, 0.06, tan, 0, -0.12, 0.22, 0.18);
-  addBox(g, 0.015, 0.015, 0.28, dark, 0.06, -0.06, -0.52, 0.15, 0, -0.25);
-  addBox(g, 0.015, 0.015, 0.28, dark, -0.06, -0.06, -0.52, 0.15, 0, 0.25);
-  addBox(g, 0.08, 0.1, 0.13, glove, 0, -0.09, -0.34);
-  addBox(g, 0.08, 0.11, 0.1, glove, 0, -0.08, 0.22);
+  // receiver and chassis
+  addRounded(g, 0.082, 0.11, 0.52, gunmetal, 0, 0, 0.08, 0.012);
+  addRounded(g, 0.09, 0.1, 0.3, tan, 0, -0.002, 0.34, 0.02);
+  addCylinder(g, 0.016, 0.6, steel, 0, 0.02, -0.58);
+  addCylinder(g, 0.026, 0.13, steel, 0, 0.02, -0.92);
+  for (const mz of [-0.87, -0.92, -0.97]) {
+    addBox(g, 0.055, 0.014, 0.016, polymer, 0, 0.02, mz);
+  }
+  addRounded(g, 0.07, 0.07, 0.34, tan, 0, -0.01, -0.3, 0.016);
+  addBox(g, 0.056, 0.045, 0.4, polymer, 0, 0.072, 0);
 
-  attachFlash(g, new THREE.Vector3(0, 0.02, -1.0), 0.6);
+  // scope
+  addRounded(g, 0.04, 0.03, 0.1, gunmetal, 0, 0.11, -0.06, 0.008);
+  addRounded(g, 0.04, 0.03, 0.1, gunmetal, 0, 0.11, 0.1, 0.008);
+  addCylinder(g, 0.036, 0.38, polymer, 0, 0.155, 0.01);
+  addCylinder(g, 0.05, 0.06, steel, 0, 0.155, -0.18);
+  addCylinder(g, 0.045, 0.05, steel, 0, 0.155, 0.2);
+  addCylinder(g, 0.043, 0.012, lens, 0, 0.155, -0.208);
+  addCylinder(g, 0.036, 0.008, lensBack, 0, 0.155, 0.224);
+  addCylinder(g, 0.044, 0.03, polymer, 0, 0.155, -0.1);
+  addCylinder(g, 0.044, 0.03, polymer, 0, 0.155, 0.11);
+
+  // bolt handle and magazine
+  addBox(g, 0.1, 0.02, 0.02, steel, 0.06, 0.035, 0.12);
+  addSphere(g, 0.026, steel, 0.11, 0.035, 0.12);
+  addRounded(g, 0.05, 0.11, 0.08, polymer, 0, -0.09, 0.04, 0.012).rotation.x = -0.15;
+  addBox(g, 0.05, 0.012, 0.06, tan, 0, -0.14, 0.03);
+
+  // stock, cheek riser and folded bipod
+  addRounded(g, 0.075, 0.12, 0.3, tan, 0, 0.005, 0.48, 0.02);
+  addRounded(g, 0.05, 0.05, 0.16, polymer, 0, 0.085, 0.42, 0.02);
+  addRounded(g, 0.072, 0.13, 0.04, polymer, 0, 0.005, 0.64, 0.012);
+  addBox(g, 0.016, 0.016, 0.28, polymer, 0.05, -0.055, -0.46);
+  addBox(g, 0.016, 0.016, 0.28, polymer, -0.05, -0.055, -0.46);
+
+  // grip and gloved hands
+  addRounded(g, 0.05, 0.14, 0.072, polymer, 0, -0.14, 0.19, 0.014).rotation.x = 0.3;
+  addRounded(g, 0.075, 0.095, 0.09, glove, 0.002, -0.15, 0.19, 0.026);
+  for (let i = 0; i < 3; i++) {
+    addCapsule(g, 0.0125, 0.05, glove, -0.027 + i * 0.027, -0.135, 0.138, 0, 0, Math.PI / 2);
+  }
+  addCapsule(g, 0.014, 0.06, glove, 0.036, -0.105, 0.172, 0.4, 0, 0.5);
+
+  addRounded(g, 0.07, 0.06, 0.1, glove, 0, -0.135, -0.32, 0.022);
+  for (let i = 0; i < 4; i++) {
+    addCapsule(g, 0.0115, 0.045, glove, -0.04 + i * 0.027, -0.095, -0.34, 0, 0, Math.PI / 2);
+  }
+  addCapsule(g, 0.013, 0.055, glove, 0.043, -0.125, -0.29, 0.2, 0, -0.7);
+
+  attachFlash(g, new THREE.Vector3(0, 0.02, -1.02), 0.55);
   return g;
 }
 
 // ------------------------------------------------------------------ weapons
 
 export class Weapons {
-  constructor(camera, scene, world, effects, audio, hud, player) {
+  constructor(camera, scene, world, effects, audio, hud, player, gamepad) {
     this.camera = camera;
     this.scene = scene;
     this.world = world;
@@ -184,6 +293,7 @@ export class Weapons {
     this.audio = audio;
     this.hud = hud;
     this.player = player;
+    this.gamepad = gamepad;
     this.enemies = null;
 
     this.current = 'ar';
@@ -194,6 +304,9 @@ export class Weapons {
 
     this.active = false;
     this.firing = false;
+    this.mouseFiring = false;
+    this.mouseAds = false;
+    this.padFirePrev = false;
     this.adsTarget = false;
     this.ads = 0;
     this.scoped = false;
@@ -217,7 +330,7 @@ export class Weapons {
     this.root.visible = false;
     this.camera.add(this.root);
 
-    this.root.scale.setScalar(0.8);
+    this.root.scale.setScalar(0.72);
     this.models = { ar: buildAR(), sniper: buildSniper() };
     this.root.add(this.models.ar);
     this.root.add(this.models.sniper);
@@ -228,11 +341,11 @@ export class Weapons {
     this.camera.add(this.flashLight);
 
     // dedicated fill lights so the viewmodel stays readable in shadow
-    this.viewLight = new THREE.PointLight(0xfff1d8, 2.2, 5, 2);
+    this.viewLight = new THREE.PointLight(0xfff1d8, 1.15, 5, 2);
     this.viewLight.position.set(0.32, 0.35, 0.1);
     this.camera.add(this.viewLight);
 
-    this.rimLight = new THREE.PointLight(0xcfe0ff, 2, 3.2, 2);
+    this.rimLight = new THREE.PointLight(0xcfe0ff, 0.85, 3.2, 2);
     this.rimLight.position.set(-0.4, 0.18, -0.35);
     this.camera.add(this.rimLight);
 
@@ -271,17 +384,17 @@ export class Weapons {
     window.addEventListener('mousedown', (e) => {
       if (!this.active) return;
       if (e.button === 0) {
-        this.firing = true;
+        this.mouseFiring = true;
         if (!this.def.auto) this._fire();
       }
       if (e.button === 2) {
-        this.adsTarget = true;
+        this.mouseAds = true;
       }
     });
 
     window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.firing = false;
-      if (e.button === 2) this.adsTarget = false;
+      if (e.button === 0) this.mouseFiring = false;
+      if (e.button === 2) this.mouseAds = false;
     });
 
     window.addEventListener('contextmenu', (e) => {
@@ -300,6 +413,9 @@ export class Weapons {
     this.active = active;
     this.root.visible = active;
     this.firing = false;
+    this.mouseFiring = false;
+    this.mouseAds = false;
+    this.padFirePrev = false;
     this.adsTarget = false;
     this.player.adsAmount = 0;
     this.camera.fov = 74;
@@ -320,6 +436,9 @@ export class Weapons {
       sniper: { mag: WEAPON_DEFS.sniper.mag, reserve: WEAPON_DEFS.sniper.reserve },
     };
     this.firing = false;
+    this.mouseFiring = false;
+    this.mouseAds = false;
+    this.padFirePrev = false;
     this.adsTarget = false;
     this.ads = 0;
     this.reloading = false;
@@ -350,6 +469,7 @@ export class Weapons {
     this.reloading = false;
     this.reloadTimer = 0;
     this.firing = false;
+    this.mouseFiring = false;
     this.adsTarget = false;
     this.ads = Math.min(this.ads, 0.15);
     this.raise = 0;
@@ -424,7 +544,7 @@ export class Weapons {
 
     // feedback: sound, flash, recoil, model kick
     this.audio.shot(def.id);
-    this.flashLight.intensity = 16;
+    this.flashLight.intensity = 12;
     this.flashTimer = 0.055;
 
     const model = this.models[this.current];
@@ -491,11 +611,14 @@ export class Weapons {
           this._normal.set(0, 1, 0);
         }
         this.effects.impact(hit.point, this._normal, 0xffc07a, 0.42);
+        this.effects.bulletHole(hit.point, this._normal);
       }
     }
 
     model.updateWorldMatrix(true, true);
     model.userData.muzzle.getWorldPosition(this._muzzle);
+    this.effects.muzzleSmoke(this._muzzle, this._dir);
+    this.effects.shell(this._origin, this._right, this._up, this.player.position.y);
     this.effects.tracer(
       this._muzzle,
       this._end,
@@ -511,9 +634,25 @@ export class Weapons {
 
     if (!this.active) {
       this.firing = false;
+      this.mouseFiring = false;
+      this.mouseAds = false;
       this.adsTarget = false;
       return;
     }
+
+    const gp = this.gamepad;
+    let padFire = false;
+    if (gp && gp.connected) {
+      padFire = !!gp.fire;
+      if (gp.justPressed(2) || gp.justPressed(5)) this.startReload();
+      if (gp.justPressed(3)) this.switchTo(this.current === 'ar' ? 'sniper' : 'ar');
+      if (gp.justPressed(14)) this.switchTo('ar');
+      if (gp.justPressed(15)) this.switchTo('sniper');
+      if (padFire && !this.padFirePrev && !this.def.auto) this._fire();
+    }
+    this.padFirePrev = padFire;
+    this.adsTarget = this.mouseAds || (gp && gp.connected && gp.ads);
+    this.firing = this.mouseFiring || padFire;
 
     const def = this.def;
     const player = this.player;

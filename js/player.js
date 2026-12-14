@@ -6,12 +6,13 @@ const MOVE_CODES = new Set([
 ]);
 
 export class Player {
-  constructor(camera, world, audio, hud, canvas) {
+  constructor(camera, world, audio, hud, canvas, gamepad) {
     this.camera = camera;
     this.world = world;
     this.audio = audio;
     this.hud = hud;
     this.canvas = canvas;
+    this.gamepad = gamepad;
 
     this.position = new THREE.Vector3(0, 0, 12);
     this.velocity = new THREE.Vector3();
@@ -134,7 +135,19 @@ export class Player {
       this.health = Math.min(this.maxHealth, this.health + 13 * dt);
     }
 
-    const sprinting = !!(this.keys.ShiftLeft || this.keys.ShiftRight);
+    const gp = this.gamepad;
+    if (gp && gp.connected) {
+      const rate = 2.5 * (1 - 0.45 * this.adsAmount) * dt;
+      if (gp.lookX || gp.lookY) {
+        this.yaw -= gp.lookX * rate;
+        this.pitch -= gp.lookY * rate;
+        this.pitch = THREE.MathUtils.clamp(this.pitch, -1.46, 1.46);
+        this.swayX = THREE.MathUtils.clamp(this.swayX - gp.lookX * 0.0045, -0.05, 0.05);
+        this.swayY = THREE.MathUtils.clamp(this.swayY - gp.lookY * 0.0045, -0.05, 0.05);
+      }
+    }
+
+    const sprinting = !!(this.keys.ShiftLeft || this.keys.ShiftRight || (gp && gp.connected && gp.sprint));
     const ads = this.adsAmount;
     const maxSpeed = ads > 0.35 ? 3.3 : (sprinting ? 8.5 : 5.5);
 
@@ -148,16 +161,30 @@ export class Player {
     if (this.keys.KeyS) { this._wish.sub(this._forward); forwardInput -= 1; }
     if (this.keys.KeyD) { this._wish.add(this._right); rightInput += 1; }
     if (this.keys.KeyA) { this._wish.sub(this._right); rightInput -= 1; }
+
+    let padMag = 1;
+    let padMoving = false;
+    if (gp && gp.connected && (gp.moveX || gp.moveY)) {
+      padMoving = true;
+      padMag = Math.min(1, Math.hypot(gp.moveX, gp.moveY));
+      this._wish.addScaledVector(this._right, gp.moveX);
+      this._wish.addScaledVector(this._forward, -gp.moveY);
+      rightInput += gp.moveX;
+      forwardInput -= gp.moveY;
+    }
+
     if (this._wish.lengthSq() > 0) this._wish.normalize();
 
-    if (this.keys.Space && this.onGround) {
+    const jumpPressed = this.keys.Space || (gp && gp.connected && gp.justPressed(0));
+    if (jumpPressed && this.onGround) {
       this.velocity.y = 7.25;
       this.onGround = false;
     }
 
+    const speedTarget = maxSpeed * (padMoving ? Math.max(0.35, padMag) : 1);
     const accel = this.onGround ? 15 : 4.5;
-    this.velocity.x = THREE.MathUtils.damp(this.velocity.x, this._wish.x * maxSpeed, accel, dt);
-    this.velocity.z = THREE.MathUtils.damp(this.velocity.z, this._wish.z * maxSpeed, accel, dt);
+    this.velocity.x = THREE.MathUtils.damp(this.velocity.x, this._wish.x * speedTarget, accel, dt);
+    this.velocity.z = THREE.MathUtils.damp(this.velocity.z, this._wish.z * speedTarget, accel, dt);
 
     this.velocity.y -= 22 * dt;
 

@@ -6,6 +6,13 @@ import { EnemyManager } from './enemies.js';
 import { AudioSystem } from './audio.js';
 import { Effects } from './effects.js';
 import { HUD } from './hud.js';
+import { GamepadInput } from './gamepad.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,7 +29,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -33,6 +40,68 @@ const camera = new THREE.PerspectiveCamera(
   320,
 );
 scene.add(camera);
+
+// ---------------------------------------------------------- image processing
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    varying vec2 vUv;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    void main() {
+      vec4 color = texture2D(tDiffuse, vUv);
+      vec2 d = vUv - vec2(0.5);
+      float vig = smoothstep(0.34, 0.86, length(d));
+      color.rgb *= mix(1.0, 0.7, vig);
+      color.rgb = (color.rgb - 0.5) * 1.08 + 0.5;
+      float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+      color.rgb = mix(vec3(luma), color.rgb, 1.1);
+      float warm = smoothstep(0.42, 1.0, luma);
+      color.rgb *= mix(vec3(1.0), vec3(1.08, 1.0, 0.9), warm * 0.85);
+      color.rgb += (hash(vUv * 1400.0 + time) - 0.5) * 0.018;
+      gl_FragColor = color;
+    }
+  `,
+};
+
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+composer.setSize(window.innerWidth, window.innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.3,
+  0.55,
+  0.88,
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
+
+const smaaPass = new SMAAPass(
+  window.innerWidth * renderer.getPixelRatio(),
+  window.innerHeight * renderer.getPixelRatio(),
+);
+composer.addPass(smaaPass);
 
 // ----------------------------------------------------------------- game state
 
@@ -58,10 +127,52 @@ const game = {
 
 const audio = new AudioSystem();
 const hud = new HUD();
+const gamepad = new GamepadInput();
 const world = new World(scene);
-const player = new Player(camera, world, audio, hud, canvas);
+
+// A small studio-like environment gives metal, glass and concrete real reflections.
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x2d3a40);
+
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(40, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0x43586a, side: THREE.BackSide }),
+  );
+  envScene.add(sky);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshBasicMaterial({ color: 0x3a3128 }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -1.2;
+  envScene.add(ground);
+
+  const sun = new THREE.Mesh(
+    new THREE.PlaneGeometry(22, 22),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 6, 4.4) }),
+  );
+  sun.position.set(16, 20, -14);
+  sun.lookAt(0, 0, 0);
+  envScene.add(sun);
+
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 16),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.95, 1.25) }),
+  );
+  fill.position.set(-12, 8, 10);
+  fill.lookAt(0, 0, 0);
+  envScene.add(fill);
+
+  const target = pmrem.fromScene(envScene, 0.14);
+  scene.environment = target.texture;
+  pmrem.dispose();
+}
+const player = new Player(camera, world, audio, hud, canvas, gamepad);
 const effects = new Effects(scene);
-const weapons = new Weapons(camera, scene, world, effects, audio, hud, player);
+const weapons = new Weapons(camera, scene, world, effects, audio, hud, player, gamepad);
 const enemies = new EnemyManager(scene, world, audio, effects);
 
 weapons.enemies = enemies;
@@ -268,6 +379,8 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // ------------------------------------------------------------------ menu view
@@ -292,6 +405,12 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
+  gamepad.poll();
+
+  if (game.state === 'playing' && gamepad.justPressed(9)) pauseGame();
+  if (game.state === 'paused' && (gamepad.justPressed(9) || gamepad.justPressed(0))) resumeGame();
+  if (game.state === 'menu' && (gamepad.justPressed(0) || gamepad.justPressed(9))) startGame();
+
   if (game.state === 'playing') {
     game.time += dt;
 
@@ -308,7 +427,8 @@ function animate() {
     updateMenuCamera(dt);
   }
 
-  renderer.render(scene, camera);
+  gradePass.uniforms.time.value = performance.now() * 0.001;
+  composer.render(dt);
 }
 
 // ---------------------------------------------------------------------- boot

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const _eye = new THREE.Vector3();
 const _target = new THREE.Vector3();
@@ -59,6 +60,36 @@ function part(parent, w, h, d, mat, x, y, z) {
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function rounded(parent, w, h, d, mat, x, y, z, r = 0.02) {
+  const mesh = new THREE.Mesh(
+    new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) * 0.45)),
+    mat,
+  );
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function capsule(parent, radius, length, mat, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 10), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addBotCylinder(parent, radius, length, mat, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 10), mat);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
   parent.add(mesh);
   return mesh;
 }
@@ -153,69 +184,173 @@ class Enemy {
       roughness: 0.35,
       metalness: 0.4,
     });
-    this.gunMat = new THREE.MeshStandardMaterial({ color: 0x1a1e1e, roughness: 0.5, metalness: 0.6 });
+    this.gunMat = new THREE.MeshStandardMaterial({ color: 0x171b1b, roughness: 0.45, metalness: 0.65 });
+    this.gearMat = new THREE.MeshStandardMaterial({
+      color: 0x2b322b,
+      roughness: 0.86,
+      metalness: 0.1,
+      emissive: 0xff2a14,
+      emissiveIntensity: 0,
+    });
+    this.clothMat = new THREE.MeshStandardMaterial({
+      color: 0x24221e,
+      roughness: 0.95,
+      metalness: 0.02,
+      emissive: 0xff2a14,
+      emissiveIntensity: 0,
+    });
+    this.gloveMat = new THREE.MeshStandardMaterial({
+      color: 0x1d201b,
+      roughness: 0.9,
+      metalness: 0.03,
+      emissive: 0xff2a14,
+      emissiveIntensity: 0,
+    });
+    this.bootMat = new THREE.MeshStandardMaterial({
+      color: 0x151612,
+      roughness: 0.92,
+      metalness: 0.04,
+      emissive: 0xff2a14,
+      emissiveIntensity: 0,
+    });
 
-    this._mats = [this.bodyMat, this.vestMat, this.helmetMat];
+    this._mats = [
+      this.bodyMat,
+      this.vestMat,
+      this.helmetMat,
+      this.visorMat,
+      this.gunMat,
+      this.gearMat,
+      this.clothMat,
+      this.gloveMat,
+      this.bootMat,
+    ];
 
     const g = this.group;
     this._hitParts = [];
+    const bodyParts = [];
+    const headParts = [];
 
-    const torso = part(g, 0.58, 0.66, 0.32, this.bodyMat, 0, 1.22, 0);
-    const vest = part(g, 0.52, 0.44, 0.37, this.vestMat, 0, 1.28, 0);
-    const pelvis = part(g, 0.4, 0.22, 0.3, this.bodyMat, 0, 0.86, 0);
+    // rounded torso with plate carrier
+    const torso = capsule(g, 0.27, 0.3, this.bodyMat, 0, 1.29, 0);
+    torso.scale.z = 0.68;
+    const vest = rounded(g, 0.54, 0.44, 0.36, this.vestMat, 0, 1.32, 0.005, 0.06);
+    const plate = rounded(g, 0.34, 0.3, 0.05, this.gearMat, 0, 1.33, -0.19, 0.02);
+    const pouches = [];
+    for (const px of [-0.16, 0, 0.16]) {
+      pouches.push(rounded(g, 0.12, 0.13, 0.09, this.gearMat, px, 1.15, -0.2, 0.02));
+    }
+    const pelvis = rounded(g, 0.4, 0.22, 0.3, this.bodyMat, 0, 0.89, 0, 0.05);
+    const belt = part(g, 0.46, 0.09, 0.33, this.gearMat, 0, 0.99, 0);
+    const hipPouches = [
+      part(g, 0.1, 0.14, 0.12, this.gearMat, -0.2, 0.94, -0.14),
+      part(g, 0.1, 0.14, 0.12, this.gearMat, 0.2, 0.94, -0.14),
+    ];
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), this.bodyMat);
-    head.position.set(0, 1.72, 0);
+    const backpack = rounded(g, 0.36, 0.42, 0.21, this.gearMat, 0, 1.31, 0.25, 0.05);
+    const radio = rounded(g, 0.1, 0.17, 0.08, this.clothMat, 0.14, 1.42, 0.34, 0.02);
+    const antenna = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5),
+      this.gunMat,
+    );
+    antenna.position.set(0.14, 1.64, 0.34);
+    g.add(antenna);
+
+    // head, helmet and goggles
+    const neck = capsule(g, 0.075, 0.08, this.clothMat, 0, 1.62, 0);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), this.clothMat);
+    head.position.set(0, 1.73, 0);
     head.castShadow = true;
     g.add(head);
-
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.185, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
       this.helmetMat,
     );
-    helmet.position.set(0, 1.735, 0);
+    helmet.position.set(0, 1.75, 0);
     helmet.castShadow = true;
     g.add(helmet);
+    const helmetRailL = part(g, 0.025, 0.035, 0.17, this.gearMat, -0.18, 1.75, 0);
+    const helmetRailR = part(g, 0.025, 0.035, 0.17, this.gearMat, 0.18, 1.75, 0);
+    const nvgMount = rounded(g, 0.06, 0.05, 0.05, this.gearMat, 0, 1.79, -0.19, 0.012);
+    const visor = rounded(g, 0.24, 0.07, 0.05, this.visorMat, 0, 1.7, -0.19, 0.016);
+    const visorFrame = part(g, 0.255, 0.022, 0.03, this.gearMat, 0, 1.738, -0.185);
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xff6a2a });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), this.eyeMat);
+    eyeL.position.set(-0.055, 1.706, -0.205);
+    g.add(eyeL);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.055;
+    g.add(eyeR);
+    this._mats.push(this.eyeMat);
 
-    const visor = part(g, 0.25, 0.065, 0.06, this.visorMat, 0, 1.705, -0.145);
+    // shoulders and posed arms
+    const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), this.vestMat);
+    shoulderL.position.set(-0.31, 1.46, 0);
+    shoulderL.castShadow = true;
+    g.add(shoulderL);
+    const shoulderR = shoulderL.clone();
+    shoulderR.position.x = 0.31;
+    g.add(shoulderR);
+    const padL = rounded(g, 0.16, 0.1, 0.21, this.gearMat, -0.34, 1.49, 0, 0.03);
+    const padR = rounded(g, 0.16, 0.1, 0.21, this.gearMat, 0.34, 1.49, 0, 0.03);
 
-    const shoulderL = part(g, 0.17, 0.14, 0.3, this.vestMat, -0.34, 1.4, 0);
-    const shoulderR = part(g, 0.17, 0.14, 0.3, this.vestMat, 0.34, 1.4, 0);
-    const armL = part(g, 0.13, 0.13, 0.5, this.bodyMat, -0.3, 1.22, -0.18);
-    armL.rotation.x = -0.15;
-    const armR = part(g, 0.13, 0.13, 0.5, this.bodyMat, 0.3, 1.22, -0.18);
-    armR.rotation.x = -0.15;
+    const makeArm = (side) => {
+      const arm = new THREE.Group();
+      arm.position.set(0.3 * side, 1.45, 0);
+      arm.rotation.y = -0.5 * side;
+      g.add(arm);
+      const upper = capsule(arm, 0.075, 0.2, this.bodyMat, 0, -0.14, -0.03);
+      upper.rotation.x = 0.28;
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this.gearMat);
+      elbow.position.set(0, -0.27, -0.07);
+      elbow.castShadow = true;
+      arm.add(elbow);
+      const fore = capsule(arm, 0.062, 0.2, this.bodyMat, 0, -0.31, -0.19);
+      fore.rotation.x = 1.32;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), this.gloveMat);
+      hand.position.set(0, -0.34, -0.33);
+      hand.castShadow = true;
+      arm.add(hand);
+      return { arm, upper, fore, hand };
+    };
+    const rightArm = makeArm(1);
+    const leftArm = makeArm(-1);
+    const armL = leftArm.arm;
+    const armR = rightArm.arm;
 
-    const legL = new THREE.Group();
-    legL.position.set(-0.15, 0.86, 0);
-    g.add(legL);
-    const legLMesh = part(legL, 0.22, 0.82, 0.25, this.bodyMat, 0, -0.42, 0);
-
-    const legR = new THREE.Group();
-    legR.position.set(0.15, 0.86, 0);
-    g.add(legR);
-    const legRMesh = part(legR, 0.22, 0.82, 0.25, this.bodyMat, 0, -0.42, 0);
-
-    this.legL = legL;
-    this.legR = legR;
-    this.armL = armL;
-    this.armR = armR;
+    // legs with knee pads and boots
+    const makeLeg = (side) => {
+      const leg = new THREE.Group();
+      leg.position.set(0.16 * side, 0.9, 0);
+      g.add(leg);
+      const thigh = capsule(leg, 0.115, 0.24, this.bodyMat, 0, -0.2, 0);
+      const knee = rounded(leg, 0.18, 0.15, 0.08, this.gearMat, 0, -0.39, -0.09, 0.025);
+      const shin = capsule(leg, 0.095, 0.23, this.bodyMat, 0, -0.55, 0);
+      const boot = rounded(leg, 0.18, 0.13, 0.3, this.bootMat, 0, -0.79, -0.05, 0.03);
+      return { leg, thigh, knee, shin, boot };
+    };
+    const rightLeg = makeLeg(1);
+    const leftLeg = makeLeg(-1);
+    const legL = leftLeg.leg;
+    const legR = rightLeg.leg;
 
     // rifle
     this.gun = new THREE.Group();
-    this.gun.position.set(0.2, 1.2, -0.3);
+    this.gun.position.set(0.03, 1.16, -0.26);
     g.add(this.gun);
-    part(this.gun, 0.06, 0.09, 0.4, this.gunMat, 0, 0, -0.08);
-    part(this.gun, 0.045, 0.14, 0.08, this.gunMat, 0, -0.1, 0.05);
-    part(this.gun, 0.04, 0.04, 0.18, this.gunMat, 0, 0.01, -0.34);
-    part(this.gun, 0.03, 0.05, 0.06, this.gunMat, 0, 0.08, -0.16);
+    part(this.gun, 0.055, 0.08, 0.38, this.gunMat, 0, 0, -0.08);
+    part(this.gun, 0.045, 0.05, 0.2, this.gunMat, 0, 0, -0.34);
+    addBotCylinder(this.gun, 0.012, 0.28, this.gunMat, 0, 0.012, -0.5);
+    part(this.gun, 0.035, 0.12, 0.07, this.gunMat, 0, -0.09, 0.03);
+    part(this.gun, 0.03, 0.04, 0.1, this.gunMat, 0, 0.06, -0.02);
+    part(this.gun, 0.03, 0.05, 0.12, this.gunMat, 0, 0.01, 0.25);
 
     this.muzzle = new THREE.Object3D();
-    this.muzzle.position.set(0, 0.01, -0.44);
+    this.muzzle.position.set(0, 0.012, -0.65);
     this.gun.add(this.muzzle);
 
     this.muzzleFlash = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.22),
+      new THREE.PlaneGeometry(0.24, 0.24),
       new THREE.MeshBasicMaterial({
         color: 0xffb060,
         transparent: true,
@@ -227,10 +362,25 @@ class Enemy {
     this.muzzleFlash.visible = false;
     this.muzzle.add(this.muzzleFlash);
 
-    const bodyParts = [torso, vest, pelvis, legLMesh, legRMesh, armL, armR, shoulderL, shoulderR];
+    bodyParts.push(
+      torso, vest, plate, ...pouches, pelvis, belt, ...hipPouches,
+      backpack, radio, neck,
+      shoulderL, shoulderR, padL, padR,
+      rightArm.upper, rightArm.fore, rightArm.hand,
+      leftArm.upper, leftArm.fore, leftArm.hand,
+      rightLeg.thigh, rightLeg.knee, rightLeg.shin, rightLeg.boot,
+      leftLeg.thigh, leftLeg.knee, leftLeg.shin, leftLeg.boot,
+    );
+    headParts.push(head, helmet, helmetRailL, helmetRailR, nvgMount, visor, visorFrame, eyeL, eyeR);
     for (const m of bodyParts) m.userData = { enemy: this, part: 'body' };
-    for (const m of [head, helmet, visor]) m.userData = { enemy: this, part: 'head' };
-    this._hitParts = [...bodyParts, head, helmet, visor];
+    for (const m of headParts) m.userData = { enemy: this, part: 'head' };
+    this._hitParts = [...bodyParts, ...headParts];
+
+    this.legL = legL;
+    this.legR = legR;
+    this.armL = armL;
+    this.armR = armR;
+    this.torso = torso;
   }
 
   registerHitMeshes(list) {
@@ -521,6 +671,9 @@ class Enemy {
     const swing = moving ? Math.sin(this.animTime) * 0.55 : 0;
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
+    this.armL.rotation.x = -swing * 0.16;
+    this.armR.rotation.x = swing * 0.16;
+    if (this.torso) this.torso.position.y = 1.29 + Math.sin(this.animTime * 1.6) * 0.006;
 
     if (this.muzzleFlash.visible) {
       this.muzzleFlash.scale.setScalar(0.85 + Math.random() * 0.4);

@@ -8,8 +8,11 @@ Three.js is loaded from a CDN with an import map.
 | Layer | Technology |
 | --- | --- |
 | Rendering | Three.js r160 (`three.module.js`, jsDelivr CDN) |
+| Post FX | EffectComposer, UnrealBloom, custom colour grade, SMAA (`three/addons/`) |
+| Materials | PBR metal/roughness, generated bump maps, PMREM environment map |
 | Markup | HTML + CSS (HUD, menus, scope overlay) |
 | Logic | Vanilla JavaScript ES modules |
+| Input | Keyboard, pointer-lock mouse, Gamepad API (PS5 / Xbox layout) |
 | Audio | Web Audio API, all sounds synthesized in code |
 | Server | `python3 -m http.server 3000` |
 
@@ -18,12 +21,13 @@ Three.js is loaded from a CDN with an import map.
 ```
 index.html            markup: canvas, HUD, screens, scope, import map
 css/style.css         military HUD, radar, crosshair, menus, scope
-js/main.js            boot, renderer, game state machine, wave director
+js/main.js            boot, renderer + post FX, game state machine, wave director
 js/world.js           arena, lighting, textures, collision, AI points
-js/player.js          pointer lock, movement, jumping, collision, health
-js/weapons.js         viewmodels, ammo, ADS, recoil, hitscan, reload
-js/enemies.js         bot AI (patrol / engage / cover), hitboxes, shooting
-js/effects.js         pooled bullet tracers, impact sparks, dust
+js/player.js          pointer lock, stick/mouse look, movement, collision, health
+js/weapons.js         detailed viewmodels, ammo, ADS, recoil, hitscan, reload
+js/enemies.js         rounded soldier models, bot AI, hitboxes, shooting
+js/gamepad.js         standard-mapping gamepad reader with edge detection
+js/effects.js         tracers, impacts, bullet holes, muzzle smoke, shell casings
 js/audio.js           synthesized gunshots, hitmarkers, reload, UAV, hits
 js/hud.js             health, ammo, radar, killfeed, killstreak banners
 ```
@@ -33,7 +37,8 @@ Each module is one class. `main.js` creates them once and owns the frame loop.
 ## Data flow
 
 ```
-main.js  (state, score, waves, killstreaks)
+main.js  (state, score, waves, killstreaks, post FX)
+  ├─ gamepad    → sticks, triggers, buttons (read once per frame)
   ├─ world      → scene, solids[], ramps[], cover/patrol/spawn points, LOS
   ├─ player     → position, yaw/pitch, health, input, collision
   ├─ weapons    → camera + world + enemies + effects + audio
@@ -41,11 +46,25 @@ main.js  (state, score, waves, killstreaks)
   └─ hud        → DOM + radar canvas
 ```
 
+* `gamepad` samples the first connected pad. Left stick moves, right stick looks,
+  triggers are analog. It exposes pressed/just-pressed buttons for one frame.
 * `world` is passive: it builds geometry and answers collision / line-of-sight questions.
-* `player` reads keyboard and pointer-lock mouse, moves a capsule against the world, and owns health.
+* `player` reads keyboard, pointer-lock mouse and the pad, moves a capsule, and owns health.
 * `weapons` raycasts from the camera, applies damage, and drives the viewmodel and camera recoil.
 * `enemies` runs a small state machine per bot and reports kills through a callback.
 * `hud` polls state once per frame and draws the radar. It never mutates gameplay.
+
+## Rendering
+
+1. Scene renders into an HDR buffer.
+2. UnrealBloom adds glow to muzzle flashes, lamps and the low sun.
+3. OutputPass applies ACES tone mapping and sRGB.
+4. A custom shader adds contrast, warm highlights, vignette and fine grain.
+5. SMAA smooths edges at up to 1.5× device pixel ratio.
+
+A small PMREM environment scene gives metal, glass and wet ground real reflections.
+Most props use rounded boxes, capsules and extruded profiles instead of plain cubes.
+Concrete, containers and crates share generated colour + bump maps.
 
 ## Gameplay loop
 
@@ -61,7 +80,7 @@ Killstreak (resets on death):
 
 ## Controls
 
-| Input | Action |
+| Keyboard / mouse | Action |
 | --- | --- |
 | Mouse | Look |
 | W A S D | Move |
@@ -73,6 +92,22 @@ Killstreak (resets on death):
 | 1 / 2 | Assault rifle / sniper rifle |
 | Esc | Pause |
 
+| PS5 / Xbox controller | Action |
+| --- | --- |
+| Left stick | Move (analog speed, auto sprint near the edge) |
+| Right stick | Look |
+| R2 (analog) | Fire |
+| L2 (analog) | Aim down sights |
+| Cross / A | Jump |
+| Square / X, R1 / RB | Reload |
+| Triangle / Y | Swap rifle and sniper |
+| D-pad left / right | Rifle / sniper |
+| Options / Start | Pause and resume |
+| Cross / A | Start from the menu, resume when paused |
+
+Pointer lock is not required for controller play. A click on DEPLOY is still the
+simplest way to start sound on the first run.
+
 ## World coordinates
 
 1 unit = 1 metre. The courtyard is 76 × 76 m inside 8 m walls. The floor is y = 0.
@@ -82,7 +117,8 @@ Solid boxes are AABBs used for horizontal blocking; ramp height is sampled for w
 ## Performance budget
 
 * One directional shadow map (2048²), one hemisphere light, two warehouse point lights.
-* All textures are generated on small canvases (256–512 px), no downloads.
-* Tracers and impact sparks are preallocated pools.
+* Bloom and SMAA run at a maximum of 1.5× device pixel ratio.
+* All textures are generated on small canvases (128–512 px), no downloads.
+* Tracers, impacts, bullet holes, smoke and shells are preallocated pools.
 * Bot line-of-sight checks are staggered (about 4 per second per bot).
-* Target: 60 fps on a laptop iGPU at 1080p.
+* Target: 60 fps on a laptop iGPU at 1080p with post FX enabled.
