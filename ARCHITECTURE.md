@@ -73,7 +73,8 @@ Concrete, containers and crates share generated colour + bump maps.
 
 1. Start screen → `DEPLOY` → pointer lock → wave 1.
 2. The wave director spawns bots in batches, up to 8 alive at once.
-3. Kill all hostiles → wave bonus → 4 second break → next wave with more and tougher bots.
+3. Kill all hostiles → wave bonus → 4 second break with a countdown → next wave with more and tougher bots.
+   About half of the kills drop an ammo crate. Walking over it adds rounds to the current weapon.
 4. Player death → game-over screen with score, wave, kills and best streak.
 
 Killstreak (resets on death):
@@ -89,6 +90,7 @@ Killstreak (resets on death):
 | W A S D | Move |
 | Shift | Sprint |
 | Space | Jump |
+| C or Ctrl | Crouch (hold) |
 | Left click | Fire |
 | Right click | Aim down sights |
 | R | Reload |
@@ -101,6 +103,7 @@ Killstreak (resets on death):
 | Right stick | Look |
 | R2 (analog) | Fire |
 | L2 (analog) | Aim down sights |
+| L1 / LB | Crouch (hold) |
 | Cross / A | Jump |
 | Square / X, R1 / RB | Reload |
 | Triangle / Y | Swap rifle and sniper |
