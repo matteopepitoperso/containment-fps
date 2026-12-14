@@ -1,0 +1,41 @@
+name: Fetch screenshot
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download screenshot
+        run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker. Nothing to do."
+            exit 0
+          fi
+          mkdir -p docs/media
+          curl -fsSL --retry 6 --retry-delay 3 "https://replacement-jumping-huntington-lion.trycloudflare.com/shots/visual-play4.png" -o docs/media/gameplay.png
+          test -s docs/media/gameplay.png
+          ls -l docs/media/gameplay.png
+
+      - name: Commit
+        run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker. Nothing to commit."
+            exit 0
+          fi
+          git config user.name "matteopepitoperso"
+          git config user.email "matt.majnoni@gmail.com"
+          git rm -r -q .publish
+          git add docs/media/gameplay.png
+          git commit -m "Add gameplay screenshot for the README"
+          git push
