@@ -55,6 +55,30 @@ function randRange([a, b]) {
   return a + Math.random() * (b - a);
 }
 
+// The sun shadow map is static now, so each bot gets a cheap contact shadow.
+function blobTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
+  grd.addColorStop(0.45, 'rgba(0, 0, 0, 0.32)');
+  grd.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const BLOB_GEO = new THREE.PlaneGeometry(1.1, 1.3);
+const BLOB_MAT = new THREE.MeshBasicMaterial({
+  map: blobTexture(),
+  transparent: true,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
+});
+
 function part(parent, w, h, d, mat, x, y, z) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   mesh.position.set(x, y, z);
@@ -174,6 +198,9 @@ class Enemy {
     this.group.position.copy(this.position);
     this.group.scale.setScalar(this.scaleJitter);
     this._build();
+    this.group.traverse((o) => {
+      if (o.isMesh) o.castShadow = false;
+    });
   }
 
   _build() {
@@ -678,6 +705,24 @@ class Enemy {
 
     this.effects.tracer(_muzzle, _aim, 0xff7a4d, 0.075);
 
+    // if the round passes near the operator's head, add the snap of the miss
+    if (!hit && !player.dead) {
+      const ax = _aim.x - _muzzle.x;
+      const ay = _aim.y - _muzzle.y;
+      const az = _aim.z - _muzzle.z;
+      const len2 = ax * ax + ay * ay + az * az || 1;
+      const px = player.camera.position.x - _muzzle.x;
+      const py = player.camera.position.y - _muzzle.y;
+      const pz = player.camera.position.z - _muzzle.z;
+      const along = THREE.MathUtils.clamp(
+        (px * ax + py * ay + pz * az) / len2,
+        0,
+        1,
+      );
+      const miss = Math.hypot(px - ax * along, py - ay * along, pz - az * along);
+      if (miss < 3) this.audio.whizz(miss, dist);
+    }
+
     if (hit && !player.dead) {
       const damage = this.type.damage * (1 + this.wave * 0.03) * (dist > 35 ? 0.7 : 1);
       player.damage(damage);
@@ -735,6 +780,15 @@ class Enemy {
     this.group.position.copy(this.position);
     this.group.position.y -= this.flinch * 0.03;
     this.group.rotation.set(this.flinch * 0.1, this.yaw, this.lean, 'YXZ');
+
+    if (this.blob) {
+      this.blob.position.set(
+        this.position.x,
+        this.position.y + 0.022,
+        this.position.z,
+      );
+      this.blob.rotation.z = -this.yaw;
+    }
   }
 
   _animate(dt) {
@@ -831,6 +885,7 @@ class Enemy {
       }
       const k = Math.max(0, 1 - (this.deathTimer - 3.2) / 0.9);
       for (const m of this._mats) m.opacity = k;
+      if (this.blob) this.blob.scale.setScalar(Math.max(0.05, k));
       if (k <= 0) this.removed = true;
     }
   }
@@ -860,6 +915,14 @@ export class EnemyManager {
     const enemy = new Enemy(this, type, wave, position);
     this.enemies.push(enemy);
     this.scene.add(enemy.group);
+
+    const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
+    blob.rotation.x = -Math.PI / 2;
+    blob.renderOrder = 1;
+    blob.position.set(position.x, position.y + 0.022, position.z);
+    enemy.blob = blob;
+    this.scene.add(blob);
+
     enemy.registerHitMeshes(this.hitMeshes);
     return enemy;
   }
@@ -911,11 +974,17 @@ export class EnemyManager {
       }
     }
 
-    this.enemies = this.enemies.filter((e) => !e.removed);
+    this.enemies = this.enemies.filter((e) => {
+      if (e.removed && e.blob) this.scene.remove(e.blob);
+      return !e.removed;
+    });
   }
 
   clear() {
-    for (const e of this.enemies) this.scene.remove(e.group);
+    for (const e of this.enemies) {
+      this.scene.remove(e.group);
+      if (e.blob) this.scene.remove(e.blob);
+    }
     this.enemies = [];
     this.hitMeshes = [];
     this.revealUntil = 0;

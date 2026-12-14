@@ -21,13 +21,18 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: false,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Render scale is adjusted at runtime to hold the frame rate on weaker laptops.
+const BASE_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+let renderScale = 1;
+renderer.setPixelRatio(BASE_DPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The sun and the whole level are static, so the shadow map is drawn once.
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -40,6 +45,7 @@ const camera = new THREE.PerspectiveCamera(
   320,
 );
 scene.add(camera);
+
 
 // ---------------------------------------------------------- image processing
 
@@ -103,6 +109,21 @@ const smaaPass = new SMAAPass(
 );
 composer.addPass(smaaPass);
 
+const perf = { fps: 60, scale: 1 };
+
+function applyRenderScale() {
+  const dpr = BASE_DPR * renderScale;
+  renderer.setPixelRatio(dpr);
+  composer.setPixelRatio(dpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  smaaPass.enabled = renderScale > 0.86;
+  bloomPass.enabled = renderScale > 0.72;
+  perf.scale = renderScale;
+}
+
+applyRenderScale();
+
 // ----------------------------------------------------------------- game state
 
 const game = {
@@ -129,6 +150,7 @@ const audio = new AudioSystem();
 const hud = new HUD();
 const gamepad = new GamepadInput();
 const world = new World(scene);
+renderer.shadowMap.needsUpdate = true;
 
 // A small studio-like environment gives metal, glass and concrete real reflections.
 {
@@ -377,11 +399,49 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  composer.setSize(window.innerWidth, window.innerHeight);
+  applyRenderScale();
 });
+
+// Drop the render resolution in steps when the frame rate falls, and lift it
+// again when there is head room. Keeps high DPI laptops playable.
+let perfTime = 0;
+let perfFrames = 0;
+let perfHold = 0;
+let perfWarmup = 3;
+
+function adaptRenderScale(rawDt) {
+  // ignore the first seconds: shader compiles and level uploads are not steady state
+  if (perfWarmup > 0) {
+    perfWarmup -= rawDt;
+    perfTime = 0;
+    perfFrames = 0;
+    return;
+  }
+
+  perfTime += rawDt;
+  perfFrames += 1;
+  if (perfTime < 1.2) return;
+
+  const fps = perfFrames / perfTime;
+  perfTime = 0;
+  perfFrames = 0;
+  perf.fps = fps;
+
+  if (perfHold > 0) {
+    perfHold -= 1;
+    return;
+  }
+
+  if (fps < 50 && renderScale > 0.62) {
+    renderScale = Math.max(0.62, renderScale - 0.12);
+    applyRenderScale();
+    perfHold = 1;
+  } else if (fps > 58 && renderScale < 1) {
+    renderScale = Math.min(1, renderScale + 0.08);
+    applyRenderScale();
+    perfHold = 2;
+  }
+}
 
 // ------------------------------------------------------------------ menu view
 
@@ -403,7 +463,9 @@ const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
+  adaptRenderScale(rawDt);
 
   gamepad.poll();
 
@@ -438,7 +500,7 @@ hud.showScreen('start');
 animate();
 
 // Small debug handle for automated checks from the browser console.
-window.__game = { game, player, weapons, enemies, world, startGame, resumeGame };
+window.__game = { game, player, weapons, enemies, world, renderer, perf, startGame, resumeGame };
 
 if (new URLSearchParams(window.location.search).has('autostart')) {
   setTimeout(startGame, 200);

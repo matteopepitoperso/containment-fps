@@ -129,6 +129,41 @@ export class AudioSystem {
     this.tone({ freq: 120, to: 42, dur: 0.12, gain: 0.12 * fall, type: 'triangle' });
   }
 
+  // a round going past the player's head: short filtered crack
+  whizz(miss = 2, distance = 10) {
+    if (!this.ctx) return;
+    const t0 = this.t;
+    if (t0 - (this._whizzAt || 0) < 0.05) return;
+    this._whizzAt = t0;
+
+    const near = Math.max(0.08, 1 - miss / 2.8);
+    const far = Math.max(0.2, 1 - distance / 60);
+    const peak = 0.26 * near * far;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 1.25 + Math.random() * 0.35;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 5;
+    filter.frequency.setValueAtTime(3200, t0);
+    filter.frequency.exponentialRampToValueAtTime(650, t0 + 0.11);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.start(t0);
+    src.stop(t0 + 0.16);
+
+    this.tone({ freq: 1800, to: 420, dur: 0.09, gain: 0.05 * near * far, type: 'sine' });
+  }
+
   // boots on wet concrete, quiet and only close to the player
   botStep(distance = 10) {
     if (!this.ctx) return;

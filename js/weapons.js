@@ -324,6 +324,7 @@ export class Weapons {
     this.kickRot = 0;
     this.bobTime = 0;
     this.raise = 1;
+    this.sprintAmt = 0;
     this.stats = { shots: 0, hits: 0 };
 
     this.root = new THREE.Group();
@@ -451,6 +452,7 @@ export class Weapons {
     this.kickZ = 0;
     this.kickRot = 0;
     this.raise = 1;
+    this.sprintAmt = 0;
     this.stats = { shots: 0, hits: 0 };
     this.player.adsAmount = 0;
     this.scoped = false;
@@ -666,6 +668,15 @@ export class Weapons {
     player.adsAmount = this.ads;
 
     const speed = Math.hypot(player.velocity.x, player.velocity.z);
+    // the weapon drops and cants over while sprinting, like a real carry
+    const sprinting = speed > 6.2 && !this.reloading && this.ads < 0.2;
+    this.sprintAmt = THREE.MathUtils.damp(
+      this.sprintAmt,
+      sprinting ? 1 : 0,
+      7,
+      dt,
+    );
+
     const baseSpread = THREE.MathUtils.lerp(def.hipSpread, def.adsSpread, this.ads);
     const moveSpread = Math.min(1, speed / 6) * def.moveSpread * (1 - this.ads * 0.75);
     const airSpread = player.onGround ? 0 : 0.018;
@@ -687,7 +698,7 @@ export class Weapons {
     this._setModelVisibility();
 
     const eased = this.ads * this.ads * (3 - 2 * this.ads);
-    const targetFov = THREE.MathUtils.lerp(74, def.adsFov, eased);
+    const targetFov = THREE.MathUtils.lerp(74 + this.sprintAmt * 5, def.adsFov, eased);
     if (Math.abs(this.camera.fov - targetFov) > 0.03) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
@@ -707,12 +718,13 @@ export class Weapons {
 
     this.root.position.copy(def.hipPos).lerp(def.adsPos, eased);
     this.root.position.x += bobX + player.swayX * 0.55;
-    this.root.position.y += bobY + player.swayY * 0.55 - (1 - this.raise) * 0.3 - dip;
+    this.root.position.y +=
+      bobY + player.swayY * 0.55 - (1 - this.raise) * 0.3 - dip - this.sprintAmt * 0.05;
     this.root.position.z += this.kickZ;
     this.root.rotation.set(
-      this.kickRot + player.swayY * 1.8 + dip * 2,
-      -player.swayX * 2.2 + (1 - eased) * 0.34,
-      player.swayX * 1.4,
+      this.kickRot + player.swayY * 1.8 + dip * 2 + this.sprintAmt * 0.36,
+      -player.swayX * 2.2 + (1 - eased) * 0.34 + this.sprintAmt * 0.2,
+      player.swayX * 1.4 + this.sprintAmt * 0.32,
     );
 
     if (this.flashTimer > 0) {

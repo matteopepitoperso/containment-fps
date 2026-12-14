@@ -896,13 +896,28 @@ export function buildLevel(world) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+
+    // soft round sprite, otherwise the points read as hard squares
+    const dustCanvas = document.createElement('canvas');
+    dustCanvas.width = dustCanvas.height = 32;
+    const dg = dustCanvas.getContext('2d');
+    const dustGrad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+    dustGrad.addColorStop(0, 'rgba(255,255,255,1)');
+    dustGrad.addColorStop(0.4, 'rgba(255,255,255,0.42)');
+    dustGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    dg.fillStyle = dustGrad;
+    dg.fillRect(0, 0, 32, 32);
+    const dustTex = new THREE.CanvasTexture(dustCanvas);
+    dustTex.colorSpace = THREE.SRGBColorSpace;
+
     const dust = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
+        map: dustTex,
         color: 0xdbe4e4,
-        size: 0.045,
+        size: 0.085,
         transparent: true,
-        opacity: 0.4,
+        opacity: 0.24,
         depthWrite: false,
       }),
     );
