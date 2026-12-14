@@ -715,7 +715,7 @@ html, body {
 
 .title {
   margin: 0;
-  font-size: clamp(56px, 11vw, 128px);
+  font-size: clamp(26px, 8.2vw, 128px);
   line-height: 0.86;
   font-weight: 900;
   letter-spacing: 0.02em;
@@ -744,7 +744,7 @@ html, body {
   gap: 14px;
 }
 
-.safe-hint { margin-top: 8px; }
+.safe-hint { margin: -10px auto 28px; }
 
 .safe-hint button {
   padding: 0;
@@ -904,6 +904,6 @@ html, body {
   #ammo-mag { font-size: 34px; }
   .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .title { font-size: clamp(44px, 16vw, 84px); }
+  .title { font-size: clamp(28px, 9vw, 84px); }
   #killfeed { max-width: 40vw; }
 }

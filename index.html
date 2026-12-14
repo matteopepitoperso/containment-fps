@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CONTAINMENT — Tactical FPS</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="css/style.css?v=2" />
+  <link rel="stylesheet" href="css/style.css?v=3" />
   <script type="importmap">
     {
       "imports": {
@@ -120,6 +120,7 @@
       <div class="start-actions">
         <button id="btn-start" class="btn primary">DEPLOY</button>
       </div>
+      <div class="note safe-hint">Screen stays black? <button id="btn-safe" type="button">Try safe mode</button>.</div>
 
       <div class="controls">
         <div class="ctrl"><span class="key">W A S D</span><span class="ctrl-name">MOVE</span></div>
@@ -134,7 +135,6 @@
       </div>
 
       <div class="note">Click DEPLOY for mouse and sound. Walk over enemy ammo crates to take the rounds. Controller: left stick move, right stick look, R2 fire, L2 aim, Square reload, L1 crouch, Triangle swap, Options pause.</div>
-      <div class="note safe-hint">Screen stays black? <button id="btn-safe" type="button">Try safe mode</button>.</div>
     </div>
   </div>
 
@@ -215,6 +215,6 @@
       }, 15000);
     })();
   </script>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

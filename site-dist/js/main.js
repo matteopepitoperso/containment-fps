@@ -27,7 +27,13 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 // Render scale is adjusted at runtime to hold the frame rate on weaker laptops.
-const BASE_DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+// The 2560 px cap also keeps the first buffers under older GPU size limits.
+const postSafeMode = new URLSearchParams(window.location.search).has('safe');
+const BASE_DPR = Math.min(
+  window.devicePixelRatio || 1,
+  1.5,
+  2560 / Math.max(1, window.innerWidth),
+);
 let renderScale = 1;
 renderer.setPixelRatio(BASE_DPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -98,58 +104,64 @@ const GradeShader = {
   `,
 };
 
-const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-composer.setSize(window.innerWidth, window.innerHeight);
-// SSAOPass draws the beauty, normal and depth buffers itself, so the plain
-// RenderPass only runs when SSAO is switched off on a low frame rate.
-const renderPass = new RenderPass(scene, camera);
-composer.addPass(renderPass);
+let composer = null;
+let renderPass = null;
+let ssaoPass = null;
+let bloomPass = null;
+let gradePass = null;
+let smaaPass = null;
 
-const ssaoPass = new SSAOPass(
-  scene,
-  camera,
-  window.innerWidth,
-  window.innerHeight,
-);
-ssaoPass.kernelRadius = 8;
-ssaoPass.minDistance = 0.002;
-ssaoPass.maxDistance = 0.1;
-composer.addPass(ssaoPass);
+// Safe mode skips the whole post processing chain. The renderer still applies
+// ACES tone mapping and sRGB, so a plain render keeps the correct colours.
+if (!postSafeMode) {
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(BASE_DPR);
+  composer.setSize(window.innerWidth, window.innerHeight);
 
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.3,
-  0.55,
-  0.88,
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+  // SSAOPass draws the beauty, normal and depth buffers itself, so the plain
+  // RenderPass only runs when SSAO is switched off on a low frame rate.
+  renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
 
-const gradePass = new ShaderPass(GradeShader);
-composer.addPass(gradePass);
+  ssaoPass = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
+  ssaoPass.kernelRadius = 8;
+  ssaoPass.minDistance = 0.002;
+  ssaoPass.maxDistance = 0.1;
+  composer.addPass(ssaoPass);
 
-const smaaPass = new SMAAPass(
-  window.innerWidth * renderer.getPixelRatio(),
-  window.innerHeight * renderer.getPixelRatio(),
-);
-composer.addPass(smaaPass);
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.3,
+    0.55,
+    0.88,
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+
+  gradePass = new ShaderPass(GradeShader);
+  composer.addPass(gradePass);
+
+  smaaPass = new SMAAPass(
+    window.innerWidth * renderer.getPixelRatio(),
+    window.innerHeight * renderer.getPixelRatio(),
+  );
+  composer.addPass(smaaPass);
+}
 
 const perf = { fps: 60, scale: 1 };
-// ?safe turns off the post processing chain. It is the fallback for a GPU
-// that shows a black frame with SSAO or SMAA enabled.
-let postSafeMode = new URLSearchParams(window.location.search).has('safe');
 
 function applyRenderScale() {
   const dpr = BASE_DPR * renderScale;
   renderer.setPixelRatio(dpr);
-  composer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  ssaoPass.enabled = !postSafeMode && renderScale > 0.72;
-  renderPass.enabled = !ssaoPass.enabled;
-  smaaPass.enabled = !postSafeMode && renderScale > 0.86;
-  bloomPass.enabled = !postSafeMode && renderScale > 0.72;
+  if (composer) {
+    composer.setPixelRatio(dpr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    ssaoPass.enabled = renderScale > 0.72;
+    renderPass.enabled = !ssaoPass.enabled;
+    smaaPass.enabled = renderScale > 0.86;
+    bloomPass.enabled = renderScale > 0.72;
+  }
   perf.scale = renderScale;
 }
 
@@ -187,7 +199,7 @@ const world = new World(scene);
 
 // RoomEnvironment + PMREM gives the armour, glass and rifle a real studio
 // reflection instead of flat ambient light.
-{
+if (!postSafeMode) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const target = pmrem.fromScene(room, 0.04);
@@ -500,8 +512,6 @@ let perfHold = 0;
 let perfWarmup = 3;
 
 function adaptRenderScale(rawDt) {
-  if (postSafeMode) return;
-
   // ignore the first seconds: shader compiles and level uploads are not steady state
   if (perfWarmup > 0) {
     perfWarmup -= rawDt;
@@ -614,11 +624,12 @@ function animate() {
     updateMenuCamera(dt);
   }
 
-  gradePass.uniforms.time.value = performance.now() * 0.001;
+  if (gradePass) gradePass.uniforms.time.value = performance.now() * 0.001;
   // one dynamic shadow pass per frame, shared by SSAO and the beauty pass
   renderer.shadowMap.needsUpdate = true;
   renderer.info.reset();
-  composer.render(dt);
+  if (composer) composer.render(dt);
+  else renderer.render(scene, camera);
   updatePerfReadout(rawDt);
 }
 

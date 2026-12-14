@@ -75,6 +75,10 @@ Then open http://localhost:3000
 
 Do not open `index.html` with a `file://` address. The browser blocks modules there.
 
+If the screen stays black after DEPLOY, open `http://localhost:3000/?safe`.
+That turns off the optional post processing. The start screen also has a
+**Try safe mode** link.
+
 ## Tech
 
 - Three.js r160 from jsDelivr, loaded with an import map.
