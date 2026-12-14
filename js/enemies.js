@@ -122,7 +122,7 @@ class Enemy {
     this.wasAlerted = false;
     this.hasLOS = false;
     this.losTimer = Math.random() * 0.25;
-    this.reaction = this.type.reaction;
+    this.reaction = this.type.reaction * (0.75 + Math.random() * 0.6);
     this.revealUntil = 0;
     this.time = 0;
 
@@ -149,29 +149,58 @@ class Enemy {
     this._moveZ = 0;
     this._speed = 0;
 
+    // human motion: weight, staggering, aim lag and idle fidgets
+    this.velX = 0;
+    this.velZ = 0;
+    this.moveSpeed = 0;
+    this.gait = Math.random() * Math.PI * 2;
+    this.gaitAmp = 0;
+    this.stepPhase = 0;
+    this.turnRate = 4.2 + Math.random() * 3.6;
+    this.lean = 0;
+    this.flinch = 0;
+    this.stagger = 0;
+    this.knockYaw = 0;
+    this.aimOffset = 0;
+    this.gunKick = 0;
+    this.lookYaw = 0;
+    this.lookTarget = 0;
+    this.lookTimer = 1 + Math.random() * 3;
+    this.scaleJitter = 0.94 + Math.random() * 0.1;
+    this.deathDir = Math.floor(Math.random() * 4);
+    this.deathSpin = (Math.random() - 0.5) * 0.8;
+
     this.group = new THREE.Group();
     this.group.position.copy(this.position);
+    this.group.scale.setScalar(this.scaleJitter);
     this._build();
   }
 
   _build() {
     const t = this.type;
+    // every bot wears a slightly different tone of the same kit
+    const tint = (hex, dl = 0.09, ds = 0.14) =>
+      new THREE.Color(hex).offsetHSL(
+        (Math.random() - 0.5) * 0.06,
+        (Math.random() - 0.5) * ds,
+        (Math.random() - 0.5) * dl,
+      );
     this.bodyMat = new THREE.MeshStandardMaterial({
-      color: t.body,
+      color: tint(t.body),
       roughness: 0.8,
       metalness: 0.15,
       emissive: 0xff2a14,
       emissiveIntensity: 0,
     });
     this.vestMat = new THREE.MeshStandardMaterial({
-      color: t.vest,
+      color: tint(t.vest),
       roughness: 0.85,
       metalness: 0.05,
       emissive: 0xff2a14,
       emissiveIntensity: 0,
     });
     this.helmetMat = new THREE.MeshStandardMaterial({
-      color: t.helmet,
+      color: tint(t.helmet, 0.07, 0.1),
       roughness: 0.65,
       metalness: 0.3,
       emissive: 0xff2a14,
@@ -180,7 +209,7 @@ class Enemy {
     this.visorMat = new THREE.MeshStandardMaterial({
       color: 0x0c0f10,
       emissive: 0xff5b26,
-      emissiveIntensity: 1.3,
+      emissiveIntensity: 0.32,
       roughness: 0.35,
       metalness: 0.4,
     });
@@ -225,6 +254,9 @@ class Enemy {
       this.gloveMat,
       this.bootMat,
     ];
+    // the visor keeps a faint glow; only the cloth and armour flash on a hit
+    this._flashMats = this._mats.filter((m) => m !== this.visorMat);
+    this.visorMat.emissiveIntensity = 0.32;
 
     const g = this.group;
     this._hitParts = [];
@@ -256,32 +288,29 @@ class Enemy {
     antenna.position.set(0.14, 1.64, 0.34);
     g.add(antenna);
 
-    // head, helmet and goggles
+    // head, helmet and goggles on a neck that can turn
     const neck = capsule(g, 0.075, 0.08, this.clothMat, 0, 1.62, 0);
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.62, 0);
+    g.add(headGroup);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), this.clothMat);
-    head.position.set(0, 1.73, 0);
+    head.position.set(0, 0.11, 0);
     head.castShadow = true;
-    g.add(head);
+    headGroup.add(head);
+    const wrap = rounded(headGroup, 0.245, 0.15, 0.235, this.clothMat, 0, 0.03, -0.015, 0.05);
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
       this.helmetMat,
     );
-    helmet.position.set(0, 1.75, 0);
+    helmet.position.set(0, 0.13, 0);
     helmet.castShadow = true;
-    g.add(helmet);
-    const helmetRailL = part(g, 0.025, 0.035, 0.17, this.gearMat, -0.18, 1.75, 0);
-    const helmetRailR = part(g, 0.025, 0.035, 0.17, this.gearMat, 0.18, 1.75, 0);
-    const nvgMount = rounded(g, 0.06, 0.05, 0.05, this.gearMat, 0, 1.79, -0.19, 0.012);
-    const visor = rounded(g, 0.24, 0.07, 0.05, this.visorMat, 0, 1.7, -0.19, 0.016);
-    const visorFrame = part(g, 0.255, 0.022, 0.03, this.gearMat, 0, 1.738, -0.185);
-    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xff6a2a });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), this.eyeMat);
-    eyeL.position.set(-0.055, 1.706, -0.205);
-    g.add(eyeL);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.055;
-    g.add(eyeR);
-    this._mats.push(this.eyeMat);
+    headGroup.add(helmet);
+    const helmetRailL = part(headGroup, 0.025, 0.035, 0.17, this.gearMat, -0.18, 0.13, 0);
+    const helmetRailR = part(headGroup, 0.025, 0.035, 0.17, this.gearMat, 0.18, 0.13, 0);
+    const nvgMount = rounded(headGroup, 0.06, 0.05, 0.05, this.gearMat, 0, 0.17, -0.19, 0.012);
+    const goggles = rounded(headGroup, 0.25, 0.085, 0.055, this.gearMat, 0, 0.085, -0.175, 0.02);
+    const visor = rounded(headGroup, 0.19, 0.05, 0.04, this.visorMat, 0, 0.08, -0.2, 0.014);
+    const visorFrame = part(headGroup, 0.255, 0.022, 0.03, this.gearMat, 0, 0.118, -0.18);
 
     // shoulders and posed arms
     const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), this.vestMat);
@@ -297,7 +326,8 @@ class Enemy {
     const makeArm = (side) => {
       const arm = new THREE.Group();
       arm.position.set(0.3 * side, 1.45, 0);
-      arm.rotation.y = -0.5 * side;
+      // elbows out, hands drawn in onto the rifle instead of hanging wide
+      arm.rotation.y = (0.7 + Math.random() * 0.09) * side;
       g.add(arm);
       const upper = capsule(arm, 0.075, 0.2, this.bodyMat, 0, -0.14, -0.03);
       upper.rotation.x = 0.28;
@@ -317,6 +347,8 @@ class Enemy {
     const leftArm = makeArm(-1);
     const armL = leftArm.arm;
     const armR = rightArm.arm;
+    this.armBaseL = armL.rotation.y;
+    this.armBaseR = armR.rotation.y;
 
     // legs with knee pads and boots
     const makeLeg = (side) => {
@@ -325,9 +357,12 @@ class Enemy {
       g.add(leg);
       const thigh = capsule(leg, 0.115, 0.24, this.bodyMat, 0, -0.2, 0);
       const knee = rounded(leg, 0.18, 0.15, 0.08, this.gearMat, 0, -0.39, -0.09, 0.025);
-      const shin = capsule(leg, 0.095, 0.23, this.bodyMat, 0, -0.55, 0);
-      const boot = rounded(leg, 0.18, 0.13, 0.3, this.bootMat, 0, -0.79, -0.05, 0.03);
-      return { leg, thigh, knee, shin, boot };
+      const kneeJoint = new THREE.Group();
+      kneeJoint.position.set(0, -0.39, 0);
+      leg.add(kneeJoint);
+      const shin = capsule(kneeJoint, 0.095, 0.23, this.bodyMat, 0, -0.16, 0);
+      const boot = rounded(kneeJoint, 0.18, 0.13, 0.3, this.bootMat, 0, -0.4, -0.05, 0.03);
+      return { leg, kneeJoint, thigh, knee, shin, boot };
     };
     const rightLeg = makeLeg(1);
     const leftLeg = makeLeg(-1);
@@ -371,16 +406,19 @@ class Enemy {
       rightLeg.thigh, rightLeg.knee, rightLeg.shin, rightLeg.boot,
       leftLeg.thigh, leftLeg.knee, leftLeg.shin, leftLeg.boot,
     );
-    headParts.push(head, helmet, helmetRailL, helmetRailR, nvgMount, visor, visorFrame, eyeL, eyeR);
+    headParts.push(head, wrap, helmet, helmetRailL, helmetRailR, nvgMount, goggles, visor, visorFrame);
     for (const m of bodyParts) m.userData = { enemy: this, part: 'body' };
     for (const m of headParts) m.userData = { enemy: this, part: 'head' };
     this._hitParts = [...bodyParts, ...headParts];
 
     this.legL = legL;
     this.legR = legR;
+    this.kneeL = leftLeg.kneeJoint;
+    this.kneeR = rightLeg.kneeJoint;
     this.armL = armL;
     this.armR = armR;
     this.torso = torso;
+    this.headGroup = headGroup;
   }
 
   registerHitMeshes(list) {
@@ -391,6 +429,9 @@ class Enemy {
     if (this.dead) return false;
     this.hp -= damage;
     this.flash = 1;
+    this.flinch = Math.min(1, this.flinch + 0.55 + damage * 0.02);
+    this.stagger = Math.min(0.5, this.stagger + 0.1 + damage * 0.004);
+    this.knockYaw = (Math.random() - 0.5) * 0.5;
     this.alerted = true;
     this.wasAlerted = true;
 
@@ -406,6 +447,7 @@ class Enemy {
     if (this.hp <= 0) {
       this.dead = true;
       this.deathTimer = 0;
+      this.audio.enemyDown?.(this.distance);
       this.manager.forget(this);
       this.manager.onKill?.(this, headshot);
       return true;
@@ -421,7 +463,12 @@ class Enemy {
 
     this.time = time;
     this.flash = Math.max(0, this.flash - dt * 4.5);
-    for (const m of this._mats) m.emissiveIntensity = this.flash * 1.8;
+    for (const m of this._flashMats) m.emissiveIntensity = this.flash * 1.8;
+
+    this.flinch = Math.max(0, this.flinch - dt * 3.2);
+    this.stagger = Math.max(0, this.stagger - dt);
+    this.gunKick = Math.max(0, this.gunKick - dt * 6);
+    this.aimOffset *= Math.max(0, 1 - dt * (this.hasLOS ? 0 : 2.5));
 
     if (this.muzzleTimer > 0) {
       this.muzzleTimer -= dt;
@@ -510,7 +557,13 @@ class Enemy {
     }
 
     if (this.hasLOS) {
-      this.targetYaw = Math.atan2(-dx, -dz);
+      const wantYaw = Math.atan2(-dx, -dz);
+      this.targetYaw = wantYaw;
+      this.aimOffset = THREE.MathUtils.clamp(
+        Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw)),
+        -0.85,
+        0.85,
+      );
       this.strafeTimer -= dt;
       if (this.strafeTimer <= 0) {
         this.strafeTimer = 1.2 + Math.random() * 1.9;
@@ -595,6 +648,8 @@ class Enemy {
   _shoot(player) {
     const dist = this.distance;
     this.audio.enemyShot(dist);
+    this.gunKick = 1;
+    this.flinch = Math.max(this.flinch, 0.18);
     this.muzzleTimer = 0.055;
     this.muzzleFlash.visible = true;
     this.muzzleFlash.rotation.z = Math.random() * Math.PI;
@@ -634,14 +689,30 @@ class Enemy {
       Math.sin(this.targetYaw - this.yaw),
       Math.cos(this.targetYaw - this.yaw),
     );
-    this.yaw += THREE.MathUtils.clamp(diff, -7.5 * dt, 7.5 * dt);
+    // uneven, weighted turning instead of snapping to the angle
+    const turn = this.turnRate * (this.stagger > 0 ? 0.45 : 1);
+    const turnStep = THREE.MathUtils.clamp(diff, -turn * dt, turn * dt);
+    this.yaw += turnStep + this.knockYaw * dt;
+    this.knockYaw *= Math.max(0, 1 - dt * 5);
+    const leanTarget = THREE.MathUtils.clamp(
+      (turnStep / Math.max(dt, 0.0001)) * 0.02,
+      -0.14,
+      0.14,
+    );
+    this.lean += (leanTarget - this.lean) * Math.min(1, dt * 5);
 
-    if (this._speed > 0) {
-      const step = this._speed * dt;
+    // ease in and out of a walk instead of starting and stopping instantly
+    const wantedX = this._moveX * this._speed;
+    const wantedZ = this._moveZ * this._speed;
+    const accel = this._speed > 0 ? 11 : 9;
+    this.velX += (wantedX - this.velX) * Math.min(1, dt * accel);
+    this.velZ += (wantedZ - this.velZ) * Math.min(1, dt * accel);
+    this.moveSpeed = Math.hypot(this.velX, this.velZ);
+    if (this.moveSpeed > 0.02) {
       this.world.moveCircle(
         this.position,
-        this._moveX * step,
-        this._moveZ * step,
+        this.velX * dt,
+        this.velZ * dt,
         0.42,
         this.position.y + 0.15,
         this.position.y + 1.7,
@@ -662,18 +733,65 @@ class Enemy {
     }
 
     this.group.position.copy(this.position);
-    this.group.rotation.y = this.yaw;
+    this.group.position.y -= this.flinch * 0.03;
+    this.group.rotation.set(this.flinch * 0.1, this.yaw, this.lean, 'YXZ');
   }
 
   _animate(dt) {
-    const moving = this._speed > 0.1;
-    this.animTime += dt * (moving ? this._speed * 2.6 : 1.2);
-    const swing = moving ? Math.sin(this.animTime) * 0.55 : 0;
-    this.legL.rotation.x = swing;
-    this.legR.rotation.x = -swing;
-    this.armL.rotation.x = -swing * 0.16;
-    this.armR.rotation.x = swing * 0.16;
-    if (this.torso) this.torso.position.y = 1.29 + Math.sin(this.animTime * 1.6) * 0.006;
+    const speed = this.moveSpeed || 0;
+    const moving = speed > 0.12;
+    const sprinting = speed > 3.5;
+    this.animTime += dt;
+    this.gaitAmp += ((moving ? 1 : 0) - this.gaitAmp) * Math.min(1, dt * 5);
+    this.gait += dt * (moving ? speed * (sprinting ? 2.9 : 3.3) : 1.15);
+
+    const amp = this.gaitAmp * (sprinting ? 0.9 : 0.62);
+    this.legL.rotation.x = Math.sin(this.gait) * amp;
+    this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp;
+    // the knee folds behind on the back swing, the foot lifts going forward
+    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.02;
+    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.02;
+
+    // the free arm swings, the gun arm only bounces
+    this.armL.rotation.x = -0.12 + Math.sin(this.gait + Math.PI) * amp * 0.5;
+    this.armR.rotation.x = this.gunKick * 0.2 - 0.04;
+
+    if (moving) {
+      this.stepPhase += dt * speed * 2.2;
+      if (this.stepPhase > Math.PI) {
+        this.stepPhase -= Math.PI;
+        if (this.distance < 14) this.audio.botStep?.(this.distance);
+      }
+    }
+
+    // breathing and small weight shifts while standing still
+    const idle = 1 - this.gaitAmp;
+    if (this.torso) this.torso.position.y = 1.29 + Math.sin(this.animTime * 1.6) * 0.007 * idle;
+    const sway = Math.sin(this.animTime * 0.9) * 0.012 * idle;
+    this.armL.rotation.z = 0.02 + sway;
+    this.armR.rotation.z = -0.02 - sway;
+
+    // the head looks at the player in a fight and wanders when idle
+    this.lookTimer -= dt;
+    if (this.lookTimer <= 0) {
+      this.lookTimer = 1.1 + Math.random() * 3.2;
+      this.lookTarget = this.hasLOS && this.alerted
+        ? THREE.MathUtils.clamp(this.aimOffset * 0.85, -0.8, 0.8) + (Math.random() - 0.5) * 0.12
+        : (Math.random() - 0.5) * 1.1;
+    }
+    this.lookYaw += (this.lookTarget - this.lookYaw) * Math.min(1, dt * 3.2);
+    this.headGroup.rotation.y = THREE.MathUtils.clamp(this.lookYaw, -1, 1);
+    this.headGroup.rotation.x = this.flinch * 0.25 + Math.sin(this.animTime * 1.4) * 0.012;
+    this.headGroup.rotation.z = this.flinch * 0.1;
+
+    // the rifle lags behind the body and kicks with each shot;
+    // the arms follow most of the way so the hands stay on the weapon
+    const aimY = THREE.MathUtils.clamp(this.aimOffset, -0.7, 0.7);
+    this.gun.rotation.y += (aimY - this.gun.rotation.y) * Math.min(1, dt * 8);
+    this.gun.rotation.x = -this.gunKick * 0.28;
+    this.gun.position.z = -0.26 + this.gunKick * 0.05;
+    this.armR.rotation.y = this.armBaseR + this.gun.rotation.y * 0.65;
+    this.armL.rotation.y = this.armBaseL + this.gun.rotation.y * 0.65;
 
     if (this.muzzleFlash.visible) {
       this.muzzleFlash.scale.setScalar(0.85 + Math.random() * 0.4);
@@ -682,9 +800,26 @@ class Enemy {
 
   _updateDeath(dt) {
     this.deathTimer += dt;
-    const t = Math.min(1, this.deathTimer / 0.55);
-    this.group.rotation.x = t * 1.45;
-    this.group.position.y = this.position.y - t * 0.12;
+    const t = Math.min(1, this.deathTimer / 0.7);
+    const fall = (1 - (1 - t) ** 2) * (1 + Math.sin(t * Math.PI) * 0.08);
+
+    // the knees give way first, then the body drops one of four ways
+    this.kneeL.rotation.x = -fall * 1.15;
+    this.kneeR.rotation.x = -fall * 0.85;
+    this.legL.rotation.x = fall * 0.3;
+    this.legR.rotation.x = -fall * 0.2;
+    this.group.rotation.set(0, this.yaw, 0, 'YXZ');
+    if (this.deathDir === 0) this.group.rotation.x = fall * 1.5;
+    else if (this.deathDir === 1) this.group.rotation.x = -fall * 1.45;
+    else this.group.rotation.z = (this.deathDir === 2 ? 1 : -1) * fall * 1.45;
+    this.group.rotation.z += this.deathSpin * fall * 0.25;
+    this.group.position.y = this.position.y - t * 0.1;
+
+    // limp neck and arms as the body goes down
+    this.headGroup.rotation.set(fall * 0.35, this.lookYaw * (1 - t), fall * 0.25);
+    this.armL.rotation.x = -fall * 0.9;
+    this.armR.rotation.x = -fall * 0.5;
+    this.gun.rotation.x = -fall * 0.7;
 
     if (this.deathTimer > 3.2) {
       if (!this._fading) {

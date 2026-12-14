@@ -129,6 +129,30 @@ export class AudioSystem {
     this.tone({ freq: 120, to: 42, dur: 0.12, gain: 0.12 * fall, type: 'triangle' });
   }
 
+  // boots on wet concrete, quiet and only close to the player
+  botStep(distance = 10) {
+    if (!this.ctx) return;
+    const fall = Math.max(0, 1 - distance / 14);
+    if (fall <= 0) return;
+    this.noise({
+      dur: 0.045,
+      gain: 0.05 * fall,
+      freq: 280 + Math.random() * 140,
+      type: 'lowpass',
+      rate: 0.8 + Math.random() * 0.4,
+    });
+    this.tone({ freq: 85 + Math.random() * 20, to: 46, dur: 0.06, gain: 0.03 * fall, type: 'sine' });
+  }
+
+  // body drop: a dull grunt, then the weight hitting the ground
+  enemyDown(distance = 10) {
+    if (!this.ctx) return;
+    const fall = Math.max(0.1, 1 - distance / 40);
+    this.noise({ dur: 0.2, gain: 0.14 * fall, freq: 520, type: 'lowpass', rate: 0.75 });
+    this.tone({ freq: 150, to: 58, dur: 0.16, gain: 0.08 * fall, type: 'triangle' });
+    this.noise({ dur: 0.1, gain: 0.08 * fall, freq: 900, type: 'bandpass', q: 2, delay: 0.28 });
+  }
+
   hit(headshot) {
     if (!this.ctx) return;
     this.tone({ freq: headshot ? 1750 : 1050, dur: 0.06, gain: headshot ? 0.16 : 0.12, type: 'square', attack: 0.001 });
