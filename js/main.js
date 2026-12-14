@@ -142,6 +142,7 @@ const game = {
   waveActive: false,
   waveQueue: 0,
   waveBreak: 0,
+  waveCountdown: 0,
   spawnTimer: 0,
   maxAlive: 8,
 };
@@ -202,6 +203,62 @@ const enemies = new EnemyManager(scene, world, audio, effects);
 weapons.enemies = enemies;
 player.enemies = enemies;
 
+// ------------------------------------------------------------- ammo drops
+
+const ammoPickups = [];
+const PICKUP_LIMIT = 10;
+const pickupGeo = new THREE.BoxGeometry(0.26, 0.16, 0.18);
+const pickupMat = new THREE.MeshStandardMaterial({ color: 0x3b4230, roughness: 0.72, metalness: 0.25 });
+const pickupBandMat = new THREE.MeshStandardMaterial({
+  color: 0x8a7a3c,
+  roughness: 0.5,
+  metalness: 0.2,
+  emissive: 0x6a5a24,
+  emissiveIntensity: 0.5,
+});
+
+function dropAmmo(pos) {
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(pickupGeo, pickupMat);
+  box.receiveShadow = true;
+  group.add(box);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.19), pickupBandMat);
+  band.position.y = 0.02;
+  group.add(band);
+  group.position.set(pos.x, pos.y + 0.14, pos.z);
+  scene.add(group);
+  ammoPickups.push({ group, baseY: pos.y + 0.14, age: 0 });
+  if (ammoPickups.length > PICKUP_LIMIT) {
+    scene.remove(ammoPickups.shift().group);
+  }
+}
+
+function clearPickups() {
+  for (const p of ammoPickups) scene.remove(p.group);
+  ammoPickups.length = 0;
+}
+
+// Walk over a crate to take its rounds. No key needed.
+function updatePickups(dt) {
+  for (let i = ammoPickups.length - 1; i >= 0; i--) {
+    const p = ammoPickups[i];
+    p.age += dt;
+    p.group.rotation.y += dt * 1.4;
+    p.group.position.y = p.baseY + Math.sin(p.age * 2.6) * 0.035;
+    const dx = p.group.position.x - player.position.x;
+    const dz = p.group.position.z - player.position.z;
+    if (dx * dx + dz * dz > 2.25) continue;
+    if (Math.abs(p.group.position.y - player.position.y) > 1.6) continue;
+    const gained = weapons.addAmmo(15);
+    if (gained > 0) {
+      hud.showPickup(`+${gained} AMMO`);
+      audio.pickup();
+    }
+    scene.remove(p.group);
+    ammoPickups.splice(i, 1);
+  }
+}
+
 // ------------------------------------------------------------------ callbacks
 
 enemies.onKill = (enemy, headshot) => {
@@ -213,6 +270,8 @@ enemies.onKill = (enemy, headshot) => {
   game.bestStreak = Math.max(game.bestStreak, game.streak);
 
   hud.addKillfeed(weapons.def.name, headshot, points);
+  // just over half of the kills leave a usable ammo crate
+  if (Math.random() < 0.55) dropAmmo(enemy.position);
 
   if (game.streak === 3) {
     game.uavUntil = game.time + 12;
@@ -251,6 +310,7 @@ function startWave(n) {
   game.waveQueue = Math.min(3 + n * 2, 12);
   game.spawnTimer = 0.5;
   game.waveBreak = 0;
+  game.waveCountdown = 0;
   game.maxAlive = Math.min(4 + n, 8);
 
   weapons.supply();
@@ -292,10 +352,15 @@ function spawnBot() {
 function completeWave() {
   game.waveActive = false;
   game.waveBreak = 4;
+  game.waveCountdown = 4;
   const bonus = 200 + game.wave * 100;
   game.score += bonus;
 
-  hud.showBanner('WAVE CLEARED', `+${bonus} SCORE · RESUPPLY INBOUND`, 2600);
+  hud.showBanner(
+    'WAVE CLEARED',
+    `+${bonus} SCORE · NEXT WAVE IN ${game.waveCountdown}`,
+    4400,
+  );
   weapons.supply();
   player.health = Math.min(player.maxHealth, player.health + 30);
 }
@@ -304,6 +369,11 @@ function updateWave(dt) {
   if (!game.waveActive) {
     if (game.waveBreak > 0) {
       game.waveBreak -= dt;
+      const left = Math.max(1, Math.ceil(game.waveBreak));
+      if (left !== game.waveCountdown) {
+        game.waveCountdown = left;
+        hud.setBannerSub(`NEXT WAVE IN ${left}`);
+      }
       if (game.waveBreak <= 0) startWave(game.wave + 1);
     }
     return;
@@ -347,9 +417,11 @@ function startGame() {
   game.waveActive = false;
   game.waveQueue = 0;
   game.waveBreak = 0;
+  game.waveCountdown = 0;
   game.spawnTimer = 0;
 
   enemies.clear();
+  clearPickups();
   effects.clear();
   player.reset();
   weapons.reset();
@@ -515,6 +587,7 @@ function animate() {
     player.update(dt);
     weapons.update(dt);
     enemies.update(dt, player, game.time);
+    updatePickups(dt);
     effects.update(dt);
 
     weapons.setRapidFire(game.time < game.rapidUntil);

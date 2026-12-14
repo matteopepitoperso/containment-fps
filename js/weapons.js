@@ -508,6 +508,14 @@ export class Weapons {
     this.reloadTimer = 0;
   }
 
+  // Ammo from a dropped enemy crate. Returns how many rounds were added.
+  addAmmo(amount = 15) {
+    const ammo = this.ammo[this.current];
+    const before = ammo.reserve;
+    ammo.reserve = Math.min(this.def.reserve, ammo.reserve + amount);
+    return ammo.reserve - before;
+  }
+
   supply() {
     for (const id of Object.keys(this.ammo)) {
       const def = WEAPON_DEFS[id];

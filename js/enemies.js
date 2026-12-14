@@ -18,9 +18,10 @@ const BOT_TYPES = {
     fireDelay: [1.1, 1.9],
     preferred: 14,
     reaction: 0.5,
-    body: 0x4c584f,
-    vest: 0x647466,
-    helmet: 0x3a433d,
+    body: 0x3f4a3f,
+    vest: 0x4c564b,
+    helmet: 0x333b35,
+    headgear: 'helmet',
   },
   rusher: {
     hp: 70,
@@ -32,9 +33,10 @@ const BOT_TYPES = {
     fireDelay: [0.75, 1.3],
     preferred: 7,
     reaction: 0.35,
-    body: 0x5c4a46,
-    vest: 0x76524e,
-    helmet: 0x453633,
+    body: 0x4a3a36,
+    vest: 0x5a4540,
+    helmet: 0x3a2e2a,
+    headgear: 'cap',
   },
   sniper: {
     hp: 90,
@@ -46,9 +48,10 @@ const BOT_TYPES = {
     fireDelay: [2.4, 3.6],
     preferred: 26,
     reaction: 0.8,
-    body: 0x4b5a60,
-    vest: 0x5c7077,
-    helmet: 0x39474c,
+    body: 0x3e4a4f,
+    vest: 0x4a5a60,
+    helmet: 0x333c40,
+    headgear: 'boonie',
   },
 };
 
@@ -68,6 +71,42 @@ function blobTexture() {
   g.fillStyle = grd;
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
+}
+
+// One shared fabric map: fine weave plus camo blotches, so the kit is not flat.
+let fabricTex = null;
+function getFabricTexture() {
+  if (fabricTex) return fabricTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#cfcfcf';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2600; i++) {
+    const v = 165 + Math.floor(Math.random() * 90);
+    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  for (let i = 0; i < 26; i++) {
+    const v = 70 + Math.floor(Math.random() * 50);
+    g.fillStyle = `rgba(${v},${v},${v},0.32)`;
+    g.beginPath();
+    g.ellipse(
+      Math.random() * 128,
+      Math.random() * 128,
+      6 + Math.random() * 14,
+      4 + Math.random() * 9,
+      Math.random() * 3,
+      0,
+      Math.PI * 2,
+    );
+    g.fill();
+  }
+  fabricTex = new THREE.CanvasTexture(c);
+  fabricTex.wrapS = fabricTex.wrapT = THREE.RepeatWrapping;
+  fabricTex.repeat.set(2, 2);
+  fabricTex.colorSpace = THREE.SRGBColorSpace;
+  return fabricTex;
 }
 
 const BLOB_GEO = new THREE.PlaneGeometry(1.1, 1.3);
@@ -104,6 +143,21 @@ function rounded(parent, w, h, d, mat, x, y, z, r = 0.02) {
 function capsule(parent, radius, length, mat, x, y, z) {
   const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 4, 10), mat);
   mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// A tapered limb between two points, so arms and legs follow real bone lines.
+function segment(parent, ax, ay, az, bx, by, bz, r1, r2, mat) {
+  const a = new THREE.Vector3(ax, ay, az);
+  const b = new THREE.Vector3(bx, by, bz);
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 10, 1), mat);
+  mesh.position.copy(a).addScaledVector(dir, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   parent.add(mesh);
@@ -283,62 +337,46 @@ class Enemy {
         (Math.random() - 0.5) * ds,
         (Math.random() - 0.5) * dl,
       );
-    this.bodyMat = new THREE.MeshStandardMaterial({
-      color: tint(t.body),
-      roughness: 0.8,
-      metalness: 0.15,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
+    const fabricMap = getFabricTexture();
+    const fabric = (hex, dl = 0.08, ds = 0.12) =>
+      new THREE.MeshStandardMaterial({
+        color: tint(hex, dl, ds),
+        map: fabricMap,
+        roughness: 0.94,
+        metalness: 0.02,
+        emissive: 0xff2a14,
+        emissiveIntensity: 0,
+      });
+    const armour = (hex, rough = 0.62, metal = 0.28) =>
+      new THREE.MeshStandardMaterial({
+        color: tint(hex, 0.05, 0.08),
+        map: fabricMap,
+        roughness: rough,
+        metalness: metal,
+        emissive: 0xff2a14,
+        emissiveIntensity: 0,
+      });
+
+    this.bodyMat = fabric(t.body);
+    this.vestMat = fabric(t.vest, 0.06, 0.09);
+    this.helmetMat = armour(t.helmet);
+    this.gearMat = fabric(0x2f332b, 0.06);
+    this.clothMat = fabric(0x1f221d, 0.05);
+    this.gloveMat = fabric(0x24261f, 0.05);
+    this.bootMat = fabric(0x171813, 0.04);
+    this.skinMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0x8a6047).offsetHSL(0, 0, (Math.random() - 0.5) * 0.05),
+      roughness: 0.74,
+      metalness: 0,
     });
-    this.vestMat = new THREE.MeshStandardMaterial({
-      color: tint(t.vest),
-      roughness: 0.85,
-      metalness: 0.05,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
-    });
-    this.helmetMat = new THREE.MeshStandardMaterial({
-      color: tint(t.helmet, 0.07, 0.1),
-      roughness: 0.65,
-      metalness: 0.3,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
-    });
+    this.gunMat = new THREE.MeshStandardMaterial({ color: 0x1a1d1d, roughness: 0.5, metalness: 0.55 });
+    // dark goggle glass, not a glowing robot eye
     this.visorMat = new THREE.MeshStandardMaterial({
-      color: 0x0c0f10,
-      emissive: 0xff5b26,
-      emissiveIntensity: 0.32,
-      roughness: 0.35,
-      metalness: 0.4,
-    });
-    this.gunMat = new THREE.MeshStandardMaterial({ color: 0x171b1b, roughness: 0.45, metalness: 0.65 });
-    this.gearMat = new THREE.MeshStandardMaterial({
-      color: 0x2b322b,
-      roughness: 0.86,
-      metalness: 0.1,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
-    });
-    this.clothMat = new THREE.MeshStandardMaterial({
-      color: 0x24221e,
-      roughness: 0.95,
-      metalness: 0.02,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
-    });
-    this.gloveMat = new THREE.MeshStandardMaterial({
-      color: 0x1d201b,
-      roughness: 0.9,
-      metalness: 0.03,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
-    });
-    this.bootMat = new THREE.MeshStandardMaterial({
-      color: 0x151612,
-      roughness: 0.92,
-      metalness: 0.04,
-      emissive: 0xff2a14,
-      emissiveIntensity: 0,
+      color: 0x10160f,
+      roughness: 0.2,
+      metalness: 0.3,
+      emissive: 0x22351f,
+      emissiveIntensity: 0.18,
     });
 
     this._mats = [
@@ -351,135 +389,206 @@ class Enemy {
       this.clothMat,
       this.gloveMat,
       this.bootMat,
+      this.skinMat,
     ];
-    // the visor keeps a faint glow; only the cloth and armour flash on a hit
-    this._flashMats = this._mats.filter((m) => m !== this.visorMat);
-    this.visorMat.emissiveIntensity = 0.32;
+    // skin and glass stay out of the red hit flash
+    this._flashMats = this._mats.filter((m) => m !== this.visorMat && m !== this.skinMat);
 
     const g = this.group;
     this._hitParts = [];
     const bodyParts = [];
     const headParts = [];
 
-    // rounded torso with plate carrier
-    const torso = capsule(g, 0.27, 0.3, this.bodyMat, 0, 1.29, 0);
-    torso.scale.z = 0.68;
-    const vest = rounded(g, 0.54, 0.44, 0.36, this.vestMat, 0, 1.32, 0.005, 0.06);
-    const plate = rounded(g, 0.34, 0.3, 0.05, this.gearMat, 0, 1.33, -0.19, 0.02);
-    const pouches = [];
-    for (const px of [-0.16, 0, 0.16]) {
-      pouches.push(rounded(g, 0.12, 0.13, 0.09, this.gearMat, px, 1.15, -0.2, 0.02));
-    }
-    const pelvis = rounded(g, 0.4, 0.22, 0.3, this.bodyMat, 0, 0.89, 0, 0.05);
-    const belt = part(g, 0.46, 0.09, 0.33, this.gearMat, 0, 0.99, 0);
-    const hipPouches = [
-      part(g, 0.1, 0.14, 0.12, this.gearMat, -0.2, 0.94, -0.14),
-      part(g, 0.1, 0.14, 0.12, this.gearMat, 0.2, 0.94, -0.14),
-    ];
+    // --- torso: narrow waist, wide shoulders, plate carrier and webbing
+    const pelvis = rounded(g, 0.33, 0.23, 0.26, this.bodyMat, 0, 0.915, 0, 0.05);
+    const belt = part(g, 0.35, 0.07, 0.28, this.gearMat, 0, 1.0, 0);
+    const hipPouchL = rounded(g, 0.11, 0.15, 0.13, this.gearMat, -0.17, 0.935, -0.08, 0.025);
+    const hipPouchR = rounded(g, 0.11, 0.15, 0.13, this.gearMat, 0.17, 0.935, -0.08, 0.025);
 
-    const backpack = rounded(g, 0.36, 0.42, 0.21, this.gearMat, 0, 1.31, 0.25, 0.05);
-    const radio = rounded(g, 0.1, 0.17, 0.08, this.clothMat, 0.14, 1.42, 0.34, 0.02);
+    const torso = capsule(g, 0.175, 0.26, this.bodyMat, 0, 1.21, 0);
+    torso.scale.z = 0.74;
+    const vest = rounded(g, 0.37, 0.33, 0.29, this.vestMat, 0, 1.28, 0, 0.055);
+    const plate = rounded(g, 0.23, 0.21, 0.045, this.gearMat, 0, 1.30, -0.155, 0.02);
+    const backPlate = rounded(g, 0.24, 0.22, 0.045, this.gearMat, 0, 1.28, 0.16, 0.02);
+    // carrier straps and the sling, so the chest is not one flat panel
+    for (const sx of [-0.10, 0.10]) {
+      rounded(g, 0.055, 0.26, 0.045, this.gearMat, sx, 1.34, -0.15, 0.015);
+    }
+    const sling = rounded(g, 0.045, 0.46, 0.02, this.clothMat, 0.055, 1.30, -0.155, 0.008);
+    sling.rotation.z = 0.32;
+    const collar = rounded(g, 0.22, 0.08, 0.19, this.bodyMat, 0, 1.45, 0, 0.03);
+    for (const sx of [-0.12, 0.12]) {
+      rounded(g, 0.075, 0.09, 0.29, this.gearMat, sx, 1.42, 0, 0.02);
+    }
+    for (const px of [-0.09, 0, 0.09]) {
+      rounded(g, 0.08, 0.105, 0.07, this.gearMat, px, 1.16, -0.175, 0.018);
+    }
+    const pack = rounded(g, 0.27, 0.29, 0.15, this.gearMat, 0, 1.26, 0.21, 0.045);
+    const radio = rounded(g, 0.065, 0.13, 0.055, this.clothMat, 0.085, 1.39, 0.26, 0.015);
     const antenna = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5),
+      new THREE.CylinderGeometry(0.006, 0.006, 0.28, 5),
       this.gunMat,
     );
-    antenna.position.set(0.14, 1.64, 0.34);
+    antenna.position.set(0.085, 1.57, 0.26);
     g.add(antenna);
 
-    // head, helmet and goggles on a neck that can turn
-    const neck = capsule(g, 0.075, 0.08, this.clothMat, 0, 1.62, 0);
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.62, 0);
-    g.add(headGroup);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), this.clothMat);
-    head.position.set(0, 0.11, 0);
-    head.castShadow = true;
-    headGroup.add(head);
-    const wrap = rounded(headGroup, 0.245, 0.15, 0.235, this.clothMat, 0, 0.03, -0.015, 0.05);
-    const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      this.helmetMat,
+    // --- shoulders and neck
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), this.bodyMat);
+      shoulder.position.set(0.215 * side, 1.39, 0);
+      shoulder.castShadow = true;
+      g.add(shoulder);
+      rounded(g, 0.09, 0.05, 0.16, this.vestMat, 0.225 * side, 1.405, 0, 0.022);
+    }
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.06, 0.11, 10),
+      this.skinMat,
     );
-    helmet.position.set(0, 0.13, 0);
-    helmet.castShadow = true;
-    headGroup.add(helmet);
-    const helmetRailL = part(headGroup, 0.025, 0.035, 0.17, this.gearMat, -0.18, 0.13, 0);
-    const helmetRailR = part(headGroup, 0.025, 0.035, 0.17, this.gearMat, 0.18, 0.13, 0);
-    const nvgMount = rounded(headGroup, 0.06, 0.05, 0.05, this.gearMat, 0, 0.17, -0.19, 0.012);
-    const goggles = rounded(headGroup, 0.25, 0.085, 0.055, this.gearMat, 0, 0.085, -0.175, 0.02);
-    const visor = rounded(headGroup, 0.19, 0.05, 0.04, this.visorMat, 0, 0.08, -0.2, 0.014);
-    const visorFrame = part(headGroup, 0.255, 0.022, 0.03, this.gearMat, 0, 0.118, -0.18);
+    neck.position.set(0, 1.53, -0.005);
+    g.add(neck);
+    rounded(g, 0.16, 0.09, 0.15, this.clothMat, 0, 1.50, 0, 0.03);
 
-    // shoulders and posed arms
-    const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), this.vestMat);
-    shoulderL.position.set(-0.31, 1.46, 0);
-    shoulderL.castShadow = true;
-    g.add(shoulderL);
-    const shoulderR = shoulderL.clone();
-    shoulderR.position.x = 0.31;
-    g.add(shoulderR);
-    const padL = rounded(g, 0.16, 0.1, 0.21, this.gearMat, -0.34, 1.49, 0, 0.03);
-    const padR = rounded(g, 0.16, 0.1, 0.21, this.gearMat, 0.34, 1.49, 0, 0.03);
+    // --- head: a face with ears and nose, so the bot reads as a person
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.60, 0);
+    g.add(headGroup);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.116, 18, 14), this.skinMat);
+    skull.scale.set(0.92, 1.08, 1.0);
+    skull.position.set(0, 0.10, 0);
+    skull.castShadow = true;
+    headGroup.add(skull);
+    const jaw = rounded(headGroup, 0.15, 0.11, 0.14, this.skinMat, 0, 0.04, -0.012, 0.045);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 6), this.skinMat);
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.set(0, 0.085, -0.108);
+    headGroup.add(nose);
+    for (const sx of [-0.106, 0.106]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), this.skinMat);
+      ear.scale.set(0.55, 1, 0.8);
+      ear.position.set(sx, 0.095, 0.005);
+      headGroup.add(ear);
+    }
 
+    // goggles with dark glass, no glowing robot visor
+    rounded(headGroup, 0.20, 0.065, 0.055, this.gearMat, 0, 0.105, -0.085, 0.02);
+    rounded(headGroup, 0.175, 0.045, 0.024, this.visorMat, 0, 0.105, -0.111, 0.012);
+    part(headGroup, 0.21, 0.03, 0.02, this.gearMat, 0, 0.105, 0.098);
+    // chin strap down the cheeks
+    for (const sx of [-1, 1]) {
+      const strap = part(headGroup, 0.014, 0.14, 0.012, this.gearMat, 0.083 * sx, 0.03, -0.045);
+      strap.rotation.z = 0.16 * sx;
+    }
+
+    if (t.headgear === 'cap') {
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.118, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        this.clothMat,
+      );
+      cap.position.set(0, 0.135, 0);
+      headGroup.add(cap);
+      rounded(headGroup, 0.18, 0.02, 0.10, this.clothMat, 0, 0.132, -0.105, 0.008);
+      // face wrap over the lower half
+      rounded(headGroup, 0.145, 0.10, 0.14, this.clothMat, 0, 0.045, -0.012, 0.04);
+    } else if (t.headgear === 'boonie') {
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.195, 0.205, 0.018, 16),
+        this.clothMat,
+      );
+      brim.position.set(0, 0.145, 0);
+      headGroup.add(brim);
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.098, 0.112, 0.09, 14),
+        this.clothMat,
+      );
+      crown.position.set(0, 0.19, 0);
+      headGroup.add(crown);
+      rounded(headGroup, 0.15, 0.10, 0.14, this.clothMat, 0, 0.04, -0.008, 0.04);
+    } else {
+      const helmet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.138, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        this.helmetMat,
+      );
+      helmet.position.set(0, 0.128, 0);
+      helmet.castShadow = true;
+      headGroup.add(helmet);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.01, 6, 18), this.helmetMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(0, 0.112, 0);
+      headGroup.add(rim);
+      part(headGroup, 0.022, 0.028, 0.13, this.gearMat, -0.134, 0.14, 0.01);
+      part(headGroup, 0.022, 0.028, 0.13, this.gearMat, 0.134, 0.14, 0.01);
+      rounded(headGroup, 0.05, 0.042, 0.04, this.gearMat, 0, 0.17, -0.118, 0.01);
+    }
+
+    // --- arms: upper arm out of the shoulder, forearm bent onto the rifle
     const makeArm = (side) => {
       const arm = new THREE.Group();
-      arm.position.set(0.3 * side, 1.45, 0);
-      // elbows out, hands drawn in onto the rifle instead of hanging wide
-      arm.rotation.y = (0.7 + Math.random() * 0.09) * side;
+      arm.position.set(0.225 * side, 1.40, 0);
       g.add(arm);
-      const upper = capsule(arm, 0.075, 0.2, this.bodyMat, 0, -0.14, -0.03);
-      upper.rotation.x = 0.28;
-      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), this.gearMat);
-      elbow.position.set(0, -0.27, -0.07);
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 8), this.bodyMat);
       elbow.castShadow = true;
       arm.add(elbow);
-      const fore = capsule(arm, 0.062, 0.2, this.bodyMat, 0, -0.31, -0.19);
-      fore.rotation.x = 1.32;
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), this.gloveMat);
-      hand.position.set(0, -0.34, -0.33);
-      hand.castShadow = true;
-      arm.add(hand);
-      return { arm, upper, fore, hand };
+
+      if (side === 1) {
+        segment(arm, 0, 0, 0, 0.08, -0.25, 0.02, 0.06, 0.048, this.bodyMat);
+        elbow.position.set(0.08, -0.25, 0.02);
+        segment(arm, 0.08, -0.25, 0.02, -0.165, -0.20, -0.15, 0.048, 0.038, this.bodyMat);
+        rounded(arm, 0.066, 0.086, 0.10, this.gloveMat, -0.17, -0.205, -0.165, 0.022);
+        segment(arm, -0.15, -0.18, -0.14, -0.10, -0.17, -0.20, 0.015, 0.011, this.gloveMat);
+        rounded(arm, 0.05, 0.07, 0.035, this.gearMat, 0.0, -0.12, -0.075, 0.015);
+      } else {
+        segment(arm, 0, 0, 0, 0, -0.22, -0.16, 0.058, 0.046, this.bodyMat);
+        elbow.position.set(0, -0.22, -0.16);
+        segment(arm, 0, -0.22, -0.16, 0.14, -0.13, -0.42, 0.046, 0.036, this.bodyMat);
+        rounded(arm, 0.064, 0.083, 0.10, this.gloveMat, 0.145, -0.135, -0.435, 0.022);
+        segment(arm, 0.175, -0.12, -0.42, 0.105, -0.11, -0.36, 0.015, 0.011, this.gloveMat);
+        rounded(arm, 0.05, 0.07, 0.035, this.gearMat, 0.0, -0.11, -0.09, 0.015);
+      }
+      return { arm };
     };
     const rightArm = makeArm(1);
     const leftArm = makeArm(-1);
-    const armL = leftArm.arm;
-    const armR = rightArm.arm;
-    this.armBaseL = armL.rotation.y;
-    this.armBaseR = armR.rotation.y;
+    this.armBaseL = leftArm.arm.rotation.y;
+    this.armBaseR = rightArm.arm.rotation.y;
 
-    // legs with knee pads and boots
+    // --- legs: tapered, knee bent, boots flat on the ground
     const makeLeg = (side) => {
       const leg = new THREE.Group();
-      leg.position.set(0.16 * side, 0.9, 0);
+      leg.position.set(0.105 * side, 0.94, 0);
       g.add(leg);
-      const thigh = capsule(leg, 0.115, 0.24, this.bodyMat, 0, -0.2, 0);
-      const knee = rounded(leg, 0.18, 0.15, 0.08, this.gearMat, 0, -0.39, -0.09, 0.025);
+      segment(leg, 0, 0, 0, 0.012 * side, -0.44, 0.012, 0.098, 0.073, this.bodyMat);
+      rounded(leg, 0.15, 0.15, 0.075, this.gearMat, 0.012 * side, -0.43, -0.075, 0.03);
+      rounded(leg, 0.085, 0.12, 0.05, this.gearMat, 0.062 * side, -0.2, -0.055, 0.018);
+
       const kneeJoint = new THREE.Group();
-      kneeJoint.position.set(0, -0.39, 0);
+      kneeJoint.position.set(0.012 * side, -0.45, 0.012);
       leg.add(kneeJoint);
-      const shin = capsule(kneeJoint, 0.095, 0.23, this.bodyMat, 0, -0.16, 0);
-      const boot = rounded(kneeJoint, 0.18, 0.13, 0.3, this.bootMat, 0, -0.4, -0.05, 0.03);
-      return { leg, kneeJoint, thigh, knee, shin, boot };
+      segment(kneeJoint, 0, 0, 0, 0, -0.40, 0.012, 0.073, 0.055, this.bodyMat);
+      rounded(kneeJoint, 0.125, 0.11, 0.27, this.bootMat, 0, -0.435, -0.055, 0.03);
+      part(kneeJoint, 0.135, 0.03, 0.29, this.bootMat, 0, -0.475, -0.06);
+      return { leg, kneeJoint };
     };
     const rightLeg = makeLeg(1);
     const leftLeg = makeLeg(-1);
-    const legL = leftLeg.leg;
-    const legR = rightLeg.leg;
 
-    // rifle
+    // --- rifle, shouldered and pointing forward
     this.gun = new THREE.Group();
-    this.gun.position.set(0.03, 1.16, -0.26);
+    this.gun.position.set(0.05, 1.30, -0.26);
     g.add(this.gun);
-    part(this.gun, 0.055, 0.08, 0.38, this.gunMat, 0, 0, -0.08);
-    part(this.gun, 0.045, 0.05, 0.2, this.gunMat, 0, 0, -0.34);
-    addBotCylinder(this.gun, 0.012, 0.28, this.gunMat, 0, 0.012, -0.5);
-    part(this.gun, 0.035, 0.12, 0.07, this.gunMat, 0, -0.09, 0.03);
-    part(this.gun, 0.03, 0.04, 0.1, this.gunMat, 0, 0.06, -0.02);
-    part(this.gun, 0.03, 0.05, 0.12, this.gunMat, 0, 0.01, 0.25);
+    part(this.gun, 0.06, 0.13, 0.26, this.gunMat, 0, -0.02, 0.30);
+    part(this.gun, 0.048, 0.10, 0.12, this.gunMat, 0, -0.01, 0.13);
+    part(this.gun, 0.07, 0.10, 0.36, this.gunMat, 0, 0, 0.0);
+    part(this.gun, 0.062, 0.078, 0.32, this.gunMat, 0, 0.004, -0.33);
+    addBotCylinder(this.gun, 0.013, 0.34, this.gunMat, 0, 0.02, -0.6);
+    addBotCylinder(this.gun, 0.02, 0.09, this.gunMat, 0, 0.02, -0.79);
+    part(this.gun, 0.034, 0.14, 0.075, this.gunMat, 0, -0.11, 0.02);
+    part(this.gun, 0.03, 0.10, 0.06, this.gunMat, 0, -0.09, 0.13);
+    part(this.gun, 0.05, 0.05, 0.14, this.gunMat, 0, 0.075, -0.02);
+    addBotCylinder(this.gun, 0.026, 0.13, this.gunMat, 0, 0.115, -0.02);
+    part(this.gun, 0.03, 0.05, 0.05, this.gunMat, 0, 0.045, -0.42);
 
     this.muzzle = new THREE.Object3D();
-    this.muzzle.position.set(0, 0.012, -0.65);
+    this.muzzle.position.set(0, 0.02, -0.84);
     this.gun.add(this.muzzle);
 
     this.muzzleFlash = new THREE.Mesh(
@@ -495,27 +604,13 @@ class Enemy {
     this.muzzleFlash.visible = false;
     this.muzzle.add(this.muzzleFlash);
 
-    bodyParts.push(
-      torso, vest, plate, ...pouches, pelvis, belt, ...hipPouches,
-      backpack, radio, neck,
-      shoulderL, shoulderR, padL, padR,
-      rightArm.upper, rightArm.fore, rightArm.hand,
-      leftArm.upper, leftArm.fore, leftArm.hand,
-      rightLeg.thigh, rightLeg.knee, rightLeg.shin, rightLeg.boot,
-      leftLeg.thigh, leftLeg.knee, leftLeg.shin, leftLeg.boot,
-    );
-    headParts.push(head, wrap, helmet, helmetRailL, helmetRailR, nvgMount, goggles, visor, visorFrame);
-    for (const m of bodyParts) m.userData = { enemy: this, part: 'body' };
-    for (const m of headParts) m.userData = { enemy: this, part: 'head' };
-    this._hitParts = [...bodyParts, ...headParts];
-
-    this.legL = legL;
-    this.legR = legR;
+    // hit meshes are tagged per group inside _optimize()
+    this.legL = leftLeg.leg;
+    this.legR = rightLeg.leg;
     this.kneeL = leftLeg.kneeJoint;
     this.kneeR = rightLeg.kneeJoint;
-    this.armL = armL;
-    this.armR = armR;
-    this.torso = torso;
+    this.armL = leftArm.arm;
+    this.armR = rightArm.arm;
     this.headGroup = headGroup;
 
     this._optimize();
@@ -591,7 +686,7 @@ class Enemy {
 
     this.time = time;
     this.flash = Math.max(0, this.flash - dt * 4.5);
-    for (const m of this._flashMats) m.emissiveIntensity = this.flash * 1.8;
+    for (const m of this._flashMats) m.emissiveIntensity = this.flash * 1.2;
 
     this.flinch = Math.max(0, this.flinch - dt * 3.2);
     this.stagger = Math.max(0, this.stagger - dt);
@@ -613,7 +708,7 @@ class Enemy {
     this.losTimer -= dt;
     if (this.losTimer <= 0) {
       this.losTimer = 0.2 + Math.random() * 0.18;
-      _eye.set(this.position.x, this.position.y + 1.62 - this.duck * 0.3, this.position.z);
+      _eye.set(this.position.x, this.position.y + 1.68 - this.duck * 0.35, this.position.z);
       _target.copy(player.camera.position);
       this.hasLOS = !player.dead && dist < 60 && this.world.lineOfSight(_eye, _target);
 
@@ -817,7 +912,8 @@ class Enemy {
 
     const chance = Math.min(
       0.9,
-      this.type.accuracy * (dist < 18 ? 1 : dist < 35 ? 0.78 : 0.55),
+      this.type.accuracy * (dist < 18 ? 1 : dist < 35 ? 0.78 : 0.55) *
+        (player.crouch > 0.5 ? 0.82 : 1),
     );
     const hit = Math.random() < chance;
 
@@ -939,14 +1035,14 @@ class Enemy {
 
     const amp = this.gaitAmp * (sprinting ? 0.9 : 0.62) * (1 - this.duck * 0.7);
     // a crouch folds the thighs forward and the knees back over the walk cycle
-    this.legL.rotation.x = Math.sin(this.gait) * amp + this.duck * 0.95;
-    this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp + this.duck * 0.95;
+    this.legL.rotation.x = Math.sin(this.gait) * amp + 0.05 + this.duck * 0.95;
+    this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp + 0.05 + this.duck * 0.95;
     // the knee folds behind on the back swing, the foot lifts going forward
-    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.02 - this.duck * 1.5;
-    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.02 - this.duck * 1.5;
+    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.12 - this.duck * 1.5;
+    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.12 - this.duck * 1.5;
 
     // the free arm swings, the gun arm only bounces
-    this.armL.rotation.x = -0.12 + Math.sin(this.gait + Math.PI) * amp * 0.5;
+    this.armL.rotation.x = -0.05 + Math.sin(this.gait + Math.PI) * amp * 0.5;
     this.armR.rotation.x = this.gunKick * 0.2 - 0.04;
 
     if (moving) {

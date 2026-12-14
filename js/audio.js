@@ -203,6 +203,12 @@ export class AudioSystem {
     this.tone({ freq: 620, to: 880, dur: 0.1, gain: 0.1, type: 'triangle' });
   }
 
+  pickup() {
+    if (!this.ctx) return;
+    this.noise({ dur: 0.035, gain: 0.1, freq: 2200, type: 'bandpass', q: 4 });
+    this.tone({ freq: 420, to: 620, dur: 0.08, gain: 0.06, type: 'triangle' });
+  }
+
   empty() {
     if (!this.ctx) return;
     this.noise({ dur: 0.02, gain: 0.12, freq: 3200, type: 'bandpass', q: 6 });
@@ -225,11 +231,17 @@ export class AudioSystem {
 
   // ---------------------------------------------------------------- player
 
+  // A round lands: the punch of the plate, a fabric slap and a short ear ring.
+  // No square wave, so it does not sound like a machine.
   damage() {
     if (!this.ctx) return;
-    this.noise({ dur: 0.22, gain: 0.3, freq: 420, type: 'lowpass' });
-    this.tone({ freq: 90, to: 45, dur: 0.25, gain: 0.24, type: 'sine' });
-    this.tone({ freq: 1400, dur: 0.05, gain: 0.05, type: 'square', delay: 0.02 });
+    const pitch = 0.92 + Math.random() * 0.16;
+    this.noise({ dur: 0.16, gain: 0.34, freq: 250 * pitch, type: 'lowpass', rate: 0.85 });
+    this.noise({ dur: 0.08, gain: 0.16, freq: 1000, type: 'bandpass', q: 0.9, delay: 0.006 });
+    this.tone({ freq: 128 * pitch, to: 46, dur: 0.24, gain: 0.34, type: 'sine' });
+    this.tone({ freq: 70 * pitch, to: 38, dur: 0.34, gain: 0.2, type: 'triangle', delay: 0.008 });
+    this.tone({ freq: 4300, to: 3300, dur: 0.5, gain: 0.014, type: 'sine', delay: 0.02 });
+    this.noise({ dur: 0.3, gain: 0.045, freq: 650, type: 'bandpass', q: 1.3, delay: 0.08, rate: 0.7 });
   }
 
   death() {

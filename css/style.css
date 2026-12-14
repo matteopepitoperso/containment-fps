@@ -269,6 +269,25 @@ html, body {
   color: var(--accent);
 }
 
+#pickup-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 21%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  color: #f0e2b0;
+  text-shadow: 0 0 14px rgba(0, 0, 0, 0.85);
+  animation: pickupIn 0.25s ease-out;
+}
+
+@keyframes pickupIn {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
 @keyframes bannerIn {
   from { opacity: 0; letter-spacing: 0.5em; }
   to { opacity: 1; letter-spacing: 0.24em; }

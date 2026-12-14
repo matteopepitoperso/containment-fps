@@ -134,6 +134,19 @@ export class HUD {
     this._bannerTO = setTimeout(() => this.el.banner.classList.add('hidden'), duration * 1000);
   }
 
+  setBannerSub(text) {
+    this.el.bannerSub.textContent = text;
+  }
+
+  showPickup(text) {
+    const el = $('pickup-toast');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove('hidden');
+    clearTimeout(this._pickupTO);
+    this._pickupTO = setTimeout(() => el.classList.add('hidden'), 1500);
+  }
+
   setPauseStats(score, wave) {
     this.el.pauseScore.textContent = score;
     this.el.pauseWave.textContent = wave;

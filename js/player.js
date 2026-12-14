@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const MOVE_CODES = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ShiftLeft', 'ShiftRight', 'Space',
+  'KeyC', 'ControlLeft', 'ControlRight',
 ]);
 
 export class Player {
@@ -37,6 +38,8 @@ export class Player {
     this.swayY = 0;
     this.lean = 0;
     this.leanTarget = 0;
+    this.crouch = 0;
+    this.crouching = false;
     this.bobTime = 0;
     this.stepTimer = 0;
     this.timeSinceDamage = 99;
@@ -102,6 +105,8 @@ export class Player {
     this.swayX = 0;
     this.swayY = 0;
     this.lean = 0;
+    this.crouch = 0;
+    this.crouching = false;
     this.bobTime = 0;
     this.stepTimer = 0;
     this.timeSinceDamage = 99;
@@ -169,9 +174,15 @@ export class Player {
       this._aimMagnet(dt);
     }
 
-    const sprinting = !!(this.keys.ShiftLeft || this.keys.ShiftRight || (gp && gp.connected && gp.sprint));
+    // hold C, either Control key or L1 to crouch
+    this.crouching = !!(this.keys.KeyC || this.keys.ControlLeft || this.keys.ControlRight ||
+      (gp && gp.connected && gp.buttons[4]));
+    this.crouch = THREE.MathUtils.damp(this.crouch, this.crouching ? 1 : 0, 10, dt);
+
+    const sprinting = !this.crouching && !!(this.keys.ShiftLeft || this.keys.ShiftRight || (gp && gp.connected && gp.sprint));
     const ads = this.adsAmount;
-    const maxSpeed = ads > 0.35 ? 3.3 : (sprinting ? 8.5 : 5.5);
+    const baseSpeed = ads > 0.35 ? 3.3 : (sprinting ? 8.5 : 5.5);
+    const maxSpeed = baseSpeed * (1 - this.crouch * 0.52);
 
     this._forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -211,7 +222,7 @@ export class Player {
     this.velocity.y -= 22 * dt;
 
     const feetY = this.position.y;
-    const headY = feetY + this.height;
+    const headY = feetY + this.height - this.crouch * 0.5;
     this.world.moveCircle(
       this.position,
       this.velocity.x * dt,
@@ -348,7 +359,7 @@ export class Player {
 
     this.camera.position.set(
       this.position.x + bobX * Math.cos(this.yaw),
-      this.position.y + this.eyeHeight + bobY,
+      this.position.y + this.eyeHeight - this.crouch * 0.55 + bobY,
       this.position.z - bobX * Math.sin(this.yaw),
     );
 
