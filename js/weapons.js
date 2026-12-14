@@ -740,7 +740,8 @@ export class Weapons {
     this.root.position.copy(def.hipPos).lerp(def.adsPos, eased);
     this.root.position.x += bobX + player.swayX * 0.55;
     this.root.position.y +=
-      bobY + player.swayY * 0.55 - (1 - this.raise) * 0.3 - dip - this.sprintAmt * 0.05;
+      bobY + player.swayY * 0.55 - (1 - this.raise) * 0.3 - dip - this.sprintAmt * 0.05 +
+      player.prone * 0.16 * (1 - eased);
     this.root.position.z += this.kickZ;
     this.root.rotation.set(
       this.kickRot + player.swayY * 1.8 + dip * 2 + this.sprintAmt * 0.36,

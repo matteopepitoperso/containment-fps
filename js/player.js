@@ -5,6 +5,12 @@ const MOVE_CODES = new Set([
   'ShiftLeft', 'ShiftRight', 'Space',
   'KeyC', 'ControlLeft', 'ControlRight',
 ]);
+const CROUCH_CODES = new Set(['KeyC', 'ControlLeft', 'ControlRight']);
+const CROUCH_HOLD_MS = 320;
+const CROUCH_EYE_DROP = 0.55;
+const PRONE_EYE_DROP = 0.75;
+const CROUCH_HEAD_DROP = 0.5;
+const PRONE_HEAD_DROP = 0.72;
 
 export class Player {
   constructor(camera, world, audio, hud, canvas, gamepad) {
@@ -39,7 +45,14 @@ export class Player {
     this.lean = 0;
     this.leanTarget = 0;
     this.crouch = 0;
+    this.prone = 0;
     this.crouching = false;
+    this.stance = 0; // 0 stand, 1 crouch, 2 prone
+    this.crouchHeld = false;
+    this.crouchStanceAtPress = 0;
+    this.crouchHoldTimer = null;
+    this.crouchDownAt = 0;
+    this.padCrouchDown = false;
     this.bobTime = 0;
     this.stepTimer = 0;
     this.timeSinceDamage = 99;
@@ -65,12 +78,16 @@ export class Player {
     window.addEventListener('keydown', (e) => {
       if (!MOVE_CODES.has(e.code)) return;
       if (e.code === 'Space') e.preventDefault();
+      const crouchKey = CROUCH_CODES.has(e.code);
+      const wasDown = this._crouchInputDown();
       this.keys[e.code] = true;
+      if (crouchKey && !e.repeat && !wasDown) this._crouchPress(e.timeStamp);
     });
 
     window.addEventListener('keyup', (e) => {
       if (!MOVE_CODES.has(e.code)) return;
       this.keys[e.code] = false;
+      if (CROUCH_CODES.has(e.code) && !this._crouchInputDown()) this._crouchRelease(e.timeStamp);
     });
 
     window.addEventListener('blur', () => this.clearInput());
@@ -89,6 +106,38 @@ export class Player {
 
   clearInput() {
     this.keys = Object.create(null);
+    this.padCrouchDown = false;
+    this.crouchHeld = false;
+    clearTimeout(this.crouchHoldTimer);
+    this.crouchHoldTimer = null;
+  }
+
+  _crouchInputDown() {
+    return !!(this.padCrouchDown || this.keys.KeyC || this.keys.ControlLeft || this.keys.ControlRight);
+  }
+
+  _crouchPress(time = performance.now()) {
+    if (this.crouchHeld) return;
+    this.crouchHeld = true;
+    this.crouchStanceAtPress = this.stance;
+    this.crouchDownAt = time;
+    clearTimeout(this.crouchHoldTimer);
+    const delay = Math.max(0, CROUCH_HOLD_MS - (performance.now() - this.crouchDownAt));
+    this.crouchHoldTimer = setTimeout(() => {
+      if (this.crouchHeld) this.stance = 2;
+    }, delay);
+  }
+
+  _crouchRelease(time = performance.now()) {
+    if (!this.crouchHeld) return;
+    this.crouchHeld = false;
+    clearTimeout(this.crouchHoldTimer);
+    this.crouchHoldTimer = null;
+    if (time - this.crouchDownAt >= CROUCH_HOLD_MS) {
+      this.stance = 2;
+      return;
+    }
+    this.stance = this.crouchStanceAtPress === 0 ? 1 : 0;
   }
 
   reset() {
@@ -106,7 +155,9 @@ export class Player {
     this.swayY = 0;
     this.lean = 0;
     this.crouch = 0;
+    this.prone = 0;
     this.crouching = false;
+    this.stance = 0;
     this.bobTime = 0;
     this.stepTimer = 0;
     this.timeSinceDamage = 99;
@@ -174,15 +225,23 @@ export class Player {
       this._aimMagnet(dt);
     }
 
-    // hold C, either Control key or L1 to crouch
-    this.crouching = !!(this.keys.KeyC || this.keys.ControlLeft || this.keys.ControlRight ||
-      (gp && gp.connected && gp.buttons[4]));
-    this.crouch = THREE.MathUtils.damp(this.crouch, this.crouching ? 1 : 0, 10, dt);
+    // Tap C, Ctrl or L1 to crouch and stay low. Hold it to lie down.
+    const padCrouch = !!(gp && gp.connected && gp.buttons[4]);
+    if (padCrouch !== this.padCrouchDown) {
+      const keyDown = !!(this.keys.KeyC || this.keys.ControlLeft || this.keys.ControlRight);
+      this.padCrouchDown = padCrouch;
+      if (padCrouch && !keyDown) this._crouchPress();
+      else if (!padCrouch && !keyDown) this._crouchRelease();
+    }
+
+    this.crouch = THREE.MathUtils.damp(this.crouch, this.stance > 0 ? 1 : 0, 10, dt);
+    this.prone = THREE.MathUtils.damp(this.prone, this.stance === 2 ? 1 : 0, 8, dt);
+    this.crouching = this.stance > 0;
 
     const sprinting = !this.crouching && !!(this.keys.ShiftLeft || this.keys.ShiftRight || (gp && gp.connected && gp.sprint));
     const ads = this.adsAmount;
     const baseSpeed = ads > 0.35 ? 3.3 : (sprinting ? 8.5 : 5.5);
-    const maxSpeed = baseSpeed * (1 - this.crouch * 0.52);
+    const maxSpeed = baseSpeed * (1 - this.crouch * 0.52 - this.prone * 0.3);
 
     this._forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -209,7 +268,7 @@ export class Player {
     if (this._wish.lengthSq() > 0) this._wish.normalize();
 
     const jumpPressed = this.keys.Space || (gp && gp.connected && gp.justPressed(0));
-    if (jumpPressed && this.onGround) {
+    if (jumpPressed && this.onGround && this.stance !== 2) {
       this.velocity.y = 7.25;
       this.onGround = false;
     }
@@ -222,7 +281,7 @@ export class Player {
     this.velocity.y -= 22 * dt;
 
     const feetY = this.position.y;
-    const headY = feetY + this.height - this.crouch * 0.5;
+    const headY = feetY + this.height - this.crouch * CROUCH_HEAD_DROP - this.prone * PRONE_HEAD_DROP;
     this.world.moveCircle(
       this.position,
       this.velocity.x * dt,
@@ -318,8 +377,9 @@ export class Player {
     const tz = e.position.z - this.position.z;
     const flat = Math.hypot(tx, tz) || 1;
     const wantYaw = Math.atan2(-tx, -tz);
+    const eyeY = this.position.y + this.eyeHeight - this.crouch * CROUCH_EYE_DROP - this.prone * PRONE_EYE_DROP;
     const wantPitch = Math.atan2(
-      e.position.y + 1.28 - (this.position.y + this.eyeHeight),
+      e.position.y + 1.28 - eyeY,
       flat,
     );
 
@@ -359,7 +419,7 @@ export class Player {
 
     this.camera.position.set(
       this.position.x + bobX * Math.cos(this.yaw),
-      this.position.y + this.eyeHeight - this.crouch * 0.55 + bobY,
+      this.position.y + this.eyeHeight - this.crouch * CROUCH_EYE_DROP - this.prone * PRONE_EYE_DROP + bobY,
       this.position.z - bobX * Math.sin(this.yaw),
     );
 

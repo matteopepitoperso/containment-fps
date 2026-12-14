@@ -90,7 +90,7 @@ Killstreak (resets on death):
 | W A S D | Move |
 | Shift | Sprint |
 | Space | Jump |
-| C or Ctrl | Crouch (hold) |
+| C or Ctrl | Tap to crouch and stay low, hold to lie down |
 | Left click | Fire |
 | Right click | Aim down sights |
 | R | Reload |
@@ -103,7 +103,7 @@ Killstreak (resets on death):
 | Right stick | Look |
 | R2 (analog) | Fire |
 | L2 (analog) | Aim down sights |
-| L1 / LB | Crouch (hold) |
+| L1 / LB | Tap to crouch and stay low, hold to lie down |
 | Cross / A | Jump |
 | Square / X, R1 / RB | Reload |
 | Triangle / Y | Swap rifle and sniper |

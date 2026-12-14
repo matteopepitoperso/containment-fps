@@ -35,12 +35,15 @@ Three.js and plain JavaScript. There is no build step.
 | Right click | Aim down sights |
 | Shift | Sprint |
 | Space | Jump |
-| C or Ctrl | Crouch (hold) |
+| C or Ctrl | Tap to crouch and stay low, hold to lie down |
 | R | Reload |
 | 1 / 2 | Assault rifle / sniper rifle |
 | Esc | Pause |
 
 Click **DEPLOY** once to lock the mouse and turn on sound.
+
+Tap the crouch key once to crouch and stay low. Press it again to stand.
+Hold it to lie down. A tap gets you up. The L1 button works the same way.
 
 ### PS5 / Xbox controller
 
@@ -50,7 +53,7 @@ Click **DEPLOY** once to lock the mouse and turn on sound.
 | Right stick | Look |
 | R2 | Fire (analog) |
 | L2 | Aim down sights (analog) |
-| L1 / LB | Crouch (hold) |
+| L1 / LB | Tap to crouch and stay low, hold to lie down |
 | Cross / A | Jump, start, resume |
 | Square / X or R1 / RB | Reload |
 | Triangle / Y | Swap weapon |

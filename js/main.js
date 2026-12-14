@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { World } from './world.js';
-import { Player } from './player.js';
+import { Player } from './player.js?v=6';
 import { Weapons } from './weapons.js';
 import { EnemyManager } from './enemies.js';
 import { AudioSystem } from './audio.js';
