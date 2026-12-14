@@ -35,6 +35,7 @@ Three.js and plain JavaScript. There is no build step.
 | Right click | Aim down sights |
 | Shift | Sprint |
 | Space | Jump |
+| C or Ctrl | Crouch (hold) |
 | R | Reload |
 | 1 / 2 | Assault rifle / sniper rifle |
 | Esc | Pause |
@@ -49,6 +50,7 @@ Click **DEPLOY** once to lock the mouse and turn on sound.
 | Right stick | Look |
 | R2 | Fire (analog) |
 | L2 | Aim down sights (analog) |
+| L1 / LB | Crouch (hold) |
 | Cross / A | Jump, start, resume |
 | Square / X or R1 / RB | Reload |
 | Triangle / Y | Swap weapon |
@@ -57,6 +59,9 @@ Click **DEPLOY** once to lock the mouse and turn on sound.
 
 The pad works without a mouse click. A click on **DEPLOY** is still the easiest
 way to turn on sound for the first run.
+
+About half of the hostiles drop an ammo crate. Walk over a crate to add rounds
+to the reserve of the weapon in your hands. No key is needed.
 
 ## Run it on your computer
 
