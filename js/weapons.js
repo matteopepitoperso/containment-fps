@@ -546,6 +546,9 @@ export class Weapons {
 
     // feedback: sound, flash, recoil, model kick
     this.audio.shot(def.id);
+    if (this.gamepad && this.gamepad.connected) {
+      this.gamepad.rumble(def.id === 'sniper' ? 0.3 : 0.16, def.id === 'sniper' ? 0.55 : 0.3, def.id === 'sniper' ? 90 : 50);
+    }
     this.flashLight.intensity = 12;
     this.flashTimer = 0.055;
 

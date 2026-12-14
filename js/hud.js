@@ -42,6 +42,19 @@ export class HUD {
       statAccuracy: $('stat-accuracy'),
     };
 
+    // pool of hit direction markers around the screen edge
+    this.dirPool = [];
+    const dirWrap = $('hit-dirs');
+    if (dirWrap) {
+      for (let i = 0; i < 6; i++) {
+        const d = document.createElement('div');
+        d.className = 'hit-dir';
+        dirWrap.appendChild(d);
+        this.dirPool.push(d);
+      }
+    }
+    this.dirIndex = 0;
+
     this.rctx = $('radar').getContext('2d');
     this.hitTimer = 0;
     this.damageTimer = 0;
@@ -73,6 +86,19 @@ export class HUD {
   damageFlash() {
     this.el.damageFlash.classList.add('on');
     this.damageTimer = 0.16;
+  }
+
+  // angle in degrees: 0 is straight ahead, 90 is to the right
+  showHitDirection(angle) {
+    if (!this.dirPool.length) return;
+    const el = this.dirPool[this.dirIndex % this.dirPool.length];
+    this.dirIndex += 1;
+    el.style.transform = `rotate(${angle.toFixed(1)}deg)`;
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(el._hideTO);
+    el._hideTO = setTimeout(() => el.classList.remove('on'), 1100);
   }
 
   addKillfeed(weaponName, headshot, points) {

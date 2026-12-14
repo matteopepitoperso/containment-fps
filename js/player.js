@@ -42,6 +42,12 @@ export class Player {
     this.timeSinceDamage = 99;
     this.sensitivity = 0.0022;
 
+    // controller aim assist, set by main.js
+    this.enemies = null;
+    this.aimTarget = null;
+    this.aimSlow = 1;
+    this.suppression = 0;
+
     this._forward = new THREE.Vector3();
     this._right = new THREE.Vector3();
     this._wish = new THREE.Vector3();
@@ -100,6 +106,9 @@ export class Player {
     this.stepTimer = 0;
     this.timeSinceDamage = 99;
     this.adsAmount = 0;
+    this.suppression = 0;
+    this.aimTarget = null;
+    this.aimSlow = 1;
     this.clearInput();
     this._applyCamera(0.016);
   }
@@ -109,13 +118,24 @@ export class Player {
     this.recoilYaw += yaw;
   }
 
-  damage(amount) {
+  damage(amount, source = null) {
     if (this.dead) return;
     this.health = Math.max(0, this.health - amount);
     this.timeSinceDamage = 0;
     this.shake = Math.min(1.3, this.shake + 0.75);
     this.audio.damage();
     if (this.hud) this.hud.damageFlash();
+    this.gamepad?.rumble?.(0.45, 0.7, 130);
+
+    // show which side the round came from
+    if (source && this.hud && this.hud.showHitDirection) {
+      const dx = source.x - this.position.x;
+      const dz = source.z - this.position.z;
+      const right = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw);
+      const forward = -dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw);
+      const angle = Math.atan2(right, forward) * (180 / Math.PI);
+      this.hud.showHitDirection(angle);
+    }
     if (this.health <= 0) {
       this.dead = true;
       this.velocity.set(0, 0, 0);
@@ -137,7 +157,8 @@ export class Player {
 
     const gp = this.gamepad;
     if (gp && gp.connected) {
-      const rate = 2.5 * (1 - 0.45 * this.adsAmount) * dt;
+      this._findAimTarget();
+      const rate = 2.5 * (1 - 0.45 * this.adsAmount) * dt * this.aimSlow;
       if (gp.lookX || gp.lookY) {
         this.yaw -= gp.lookX * rate;
         this.pitch -= gp.lookY * rate;
@@ -145,6 +166,7 @@ export class Player {
         this.swayX = THREE.MathUtils.clamp(this.swayX - gp.lookX * 0.0045, -0.05, 0.05);
         this.swayY = THREE.MathUtils.clamp(this.swayY - gp.lookY * 0.0045, -0.05, 0.05);
       }
+      this._aimMagnet(dt);
     }
 
     const sprinting = !!(this.keys.ShiftLeft || this.keys.ShiftRight || (gp && gp.connected && gp.sprint));
@@ -241,10 +263,77 @@ export class Player {
     this._applyCamera(dt);
   }
 
+  // Pick the hostile closest to the centre of the screen. It only counts when
+  // the bot can see the player, so the assist never pulls through a wall.
+  _findAimTarget() {
+    this.aimTarget = null;
+    this.aimSlow = 1;
+    const list = this.enemies && this.enemies.enemies;
+    if (!list || !list.length) return;
+
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    const ads = this.adsAmount > 0.3;
+    const maxAng = ads ? 0.075 : 0.13;
+    let best = null;
+    let bestAng = maxAng;
+
+    for (const e of list) {
+      if (e.dead || !e.hasLOS) continue;
+      const tx = e.position.x - this.position.x;
+      const tz = e.position.z - this.position.z;
+      const d = Math.hypot(tx, tz);
+      if (d < 1.6 || d > 46) continue;
+      const dot = (tx * fx + tz * fz) / d;
+      if (dot <= 0) continue;
+      const ang = Math.acos(Math.min(1, dot));
+      if (ang < bestAng) {
+        bestAng = ang;
+        best = e;
+      }
+    }
+
+    if (!best) return;
+    this.aimTarget = best;
+    this.aimSlow = ads ? 0.55 : 0.8;
+  }
+
+  // Turn the view a little toward the target. Weak, so the player keeps control.
+  _aimMagnet(dt) {
+    const e = this.aimTarget;
+    if (!e || e.dead || this.dead) return;
+
+    const tx = e.position.x - this.position.x;
+    const tz = e.position.z - this.position.z;
+    const flat = Math.hypot(tx, tz) || 1;
+    const wantYaw = Math.atan2(-tx, -tz);
+    const wantPitch = Math.atan2(
+      e.position.y + 1.28 - (this.position.y + this.eyeHeight),
+      flat,
+    );
+
+    const dy = Math.atan2(Math.sin(wantYaw - this.yaw), Math.cos(wantYaw - this.yaw));
+    const dp = wantPitch - this.pitch;
+    const close = 1 / (1 + flat * 0.045);
+    const step = (this.adsAmount > 0.3 ? 2.2 : 1.1) * (0.5 + close) * dt;
+
+    this.yaw += THREE.MathUtils.clamp(dy * step, -0.02, 0.02);
+    this.pitch += THREE.MathUtils.clamp(dp * step, -0.02, 0.02);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -1.46, 1.46);
+  }
+
+  // A round cracking past pushes the aim and shakes the view for a moment.
+  suppress(miss = 1.5) {
+    const k = Math.max(0, 1 - miss / 1.8);
+    this.suppression = Math.min(1, this.suppression + 0.2 + k * 0.45);
+    this.shake = Math.min(1.3, this.shake + 0.05 + k * 0.1);
+  }
+
   _applyCamera(dt) {
     this.recoilPitch = THREE.MathUtils.damp(this.recoilPitch, 0, 8, dt);
     this.recoilYaw = THREE.MathUtils.damp(this.recoilYaw, 0, 8, dt);
     this.shake = Math.max(0, this.shake - dt * 2.6);
+    this.suppression = Math.max(0, this.suppression - dt * 1.8);
     this.lean = THREE.MathUtils.damp(this.lean, this.leanTarget, 9, dt);
 
     const speed = Math.hypot(this.velocity.x, this.velocity.z);
@@ -269,10 +358,11 @@ export class Player {
       this.camera.position.z += (Math.random() - 0.5) * shakeAmt;
     }
 
+    const sup = this.suppression;
     this.camera.rotation.set(
-      this.pitch + this.recoilPitch,
+      this.pitch + this.recoilPitch + (sup > 0.01 ? (Math.random() - 0.5) * sup * 0.014 : 0),
       this.yaw + this.recoilYaw,
-      this.lean + this.swayX * 0.5 + (shakeAmt > 0 ? (Math.random() - 0.5) * shakeAmt : 0),
+      this.lean + this.swayX * 0.5 + (shakeAmt > 0 ? (Math.random() - 0.5) * shakeAmt : 0) + (sup > 0.01 ? (Math.random() - 0.5) * sup * 0.02 : 0),
       'YXZ',
     );
   }

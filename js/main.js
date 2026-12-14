@@ -36,6 +36,8 @@ renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Count every draw call in a frame, not only the last post pass.
+renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
@@ -198,6 +200,7 @@ const weapons = new Weapons(camera, scene, world, effects, audio, hud, player, g
 const enemies = new EnemyManager(scene, world, audio, effects);
 
 weapons.enemies = enemies;
+player.enemies = enemies;
 
 // ------------------------------------------------------------------ callbacks
 
@@ -329,6 +332,7 @@ function lockPointer() {
 function startGame() {
   audio.init();
   audio.resume();
+  audio.startAmbience?.();
 
   game.state = 'playing';
   game.time = 0;
@@ -459,6 +463,38 @@ function updateMenuCamera(dt) {
 
 // ------------------------------------------------------------------- main loop
 
+// ---------------------------------------------------------- perf readout
+// Add ?perf to the URL, or press F3, to see the frame rate and render scale.
+const perfEl = $('perf-readout');
+let showPerf = new URLSearchParams(window.location.search).has('perf');
+let perfAcc = 0;
+let perfCount = 0;
+
+function setPerfVisible(on) {
+  showPerf = on;
+  if (perfEl) perfEl.classList.toggle('hidden', !on);
+}
+
+setPerfVisible(showPerf);
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'F3') {
+    e.preventDefault();
+    setPerfVisible(!showPerf);
+  }
+});
+
+function updatePerfReadout(rawDt) {
+  if (!showPerf || !perfEl) return;
+  perfAcc += rawDt;
+  perfCount += 1;
+  if (perfAcc < 0.4) return;
+  const fps = perfCount / perfAcc;
+  perfAcc = 0;
+  perfCount = 0;
+  perfEl.textContent = `${fps.toFixed(0)} FPS · ${Math.round(renderScale * 100)}% · ${renderer.info.render.calls} CALLS`;
+}
+
 const clock = new THREE.Clock();
 
 function animate() {
@@ -490,7 +526,9 @@ function animate() {
   }
 
   gradePass.uniforms.time.value = performance.now() * 0.001;
+  renderer.info.reset();
   composer.render(dt);
+  updatePerfReadout(rawDt);
 }
 
 // ---------------------------------------------------------------------- boot

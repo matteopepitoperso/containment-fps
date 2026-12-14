@@ -12,6 +12,30 @@ export class GamepadInput {
     this.sprint = false;
     this.buttons = [];
     this.prevButtons = [];
+    this.pad = null;
+    this.rumbleOn = true;
+    this._lastRumble = 0;
+  }
+
+  // Simple rumble through the browser gamepad API. Silently does nothing
+  // when the pad or the browser has no vibration support.
+  rumble(weak = 0.3, strong = 0.4, ms = 60) {
+    if (!this.rumbleOn || !this.pad) return;
+    const act = this.pad.vibrationActuator;
+    if (!act || typeof act.playEffect !== 'function') return;
+    const now = performance.now();
+    if (now - this._lastRumble < 45) return;
+    this._lastRumble = now;
+    try {
+      act.playEffect('dual-rumble', {
+        startDelay: 0,
+        duration: ms,
+        weakMagnitude: weak,
+        strongMagnitude: strong,
+      });
+    } catch (err) {
+      // not supported on this pad or browser
+    }
   }
 
   poll() {
@@ -25,6 +49,7 @@ export class GamepadInput {
     }
 
     this.prevButtons = this.buttons;
+    this.pad = pad;
 
     if (!pad) {
       this.connected = false;
@@ -42,10 +67,13 @@ export class GamepadInput {
     this.connected = true;
     this.id = pad.id;
 
+    // Dead zone plus a soft response curve: small stick moves stay slow and
+    // precise, full deflection still turns fast.
     const dead = (v) => {
       const a = Math.abs(v);
-      if (a < 0.16) return 0;
-      return (Math.sign(v) * (a - 0.16)) / 0.84;
+      if (a < 0.14) return 0;
+      const n = Math.min(1, (a - 0.14) / 0.86);
+      return Math.sign(v) * (n * 0.62 + n * n * 0.38);
     };
 
     this.moveX = dead(pad.axes[0] || 0);

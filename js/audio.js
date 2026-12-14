@@ -3,6 +3,8 @@ export class AudioSystem {
     this.ctx = null;
     this.master = null;
     this.noiseBuffer = null;
+    this._ambienceStarted = false;
+    this._ambTimer = null;
   }
 
   init() {
@@ -266,5 +268,117 @@ export class AudioSystem {
   click() {
     if (!this.ctx) return;
     this.tone({ freq: 900, dur: 0.03, gain: 0.04, type: 'square' });
+  }
+
+  // ---------------------------------------------------------------- ambience
+
+  // Quiet dockside bed: wind, sea wash and the odd distant sound.
+  // Call once, after init() and resume().
+  startAmbience() {
+    if (!this.ctx || this._ambienceStarted) return;
+    this._ambienceStarted = true;
+
+    const len = Math.floor(this.ctx.sampleRate * 6);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    // wind: looping noise through a lowpass, gain pushed around by a slow LFO
+    const windSrc = this.ctx.createBufferSource();
+    windSrc.buffer = buf;
+    windSrc.loop = true;
+
+    const windFilter = this.ctx.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 380;
+    windFilter.Q.value = 0.6;
+
+    const windGain = this.ctx.createGain();
+    windGain.gain.value = 0.05;
+
+    windSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(this.master);
+    windSrc.start();
+
+    const gust = this.ctx.createOscillator();
+    gust.type = 'sine';
+    gust.frequency.value = 0.08;
+    const gustDepth = this.ctx.createGain();
+    gustDepth.gain.value = 0.022;
+    gust.connect(gustDepth);
+    gustDepth.connect(windGain.gain);
+    gust.start();
+
+    // sea wash: the same noise, slower and band limited, with a long swell
+    const seaSrc = this.ctx.createBufferSource();
+    seaSrc.buffer = buf;
+    seaSrc.loop = true;
+    seaSrc.playbackRate.value = 0.7;
+
+    const seaFilter = this.ctx.createBiquadFilter();
+    seaFilter.type = 'bandpass';
+    seaFilter.frequency.value = 900;
+    seaFilter.Q.value = 0.8;
+
+    const seaGain = this.ctx.createGain();
+    seaGain.gain.value = 0.02;
+
+    seaSrc.connect(seaFilter);
+    seaFilter.connect(seaGain);
+    seaGain.connect(this.master);
+    seaSrc.start();
+
+    const swell = this.ctx.createOscillator();
+    swell.type = 'sine';
+    swell.frequency.value = 0.045;
+    const swellDepth = this.ctx.createGain();
+    swellDepth.gain.value = 0.012;
+    swell.connect(swellDepth);
+    swellDepth.connect(seaGain.gain);
+    swell.start();
+
+    // distant events, one every 3 to 9 seconds
+    const events = [
+      () => this._ambienceClang(),
+      () => this._ambienceHorn(),
+      () => this._ambienceGull(),
+    ];
+    const schedule = () => {
+      this._ambTimer = setTimeout(() => {
+        if (!this.ctx) return;
+        events[Math.floor(Math.random() * events.length)]();
+        schedule();
+      }, 3000 + Math.random() * 6000);
+    };
+    schedule();
+  }
+
+  _ambienceClang() {
+    this.noise({ dur: 0.32, gain: 0.028, freq: 880, type: 'bandpass', q: 7, rate: 0.9 });
+    this.tone({ freq: 235, to: 150, dur: 0.5, gain: 0.024, type: 'triangle' });
+    this.tone({ freq: 520, to: 468, dur: 0.26, gain: 0.012, type: 'sine', delay: 0.015 });
+  }
+
+  _ambienceHorn() {
+    this.tone({ freq: 108, to: 96, dur: 2, gain: 0.042, type: 'sine', attack: 0.35 });
+    this.tone({ freq: 162, to: 144, dur: 2, gain: 0.018, type: 'sine', attack: 0.4 });
+  }
+
+  _ambienceGull() {
+    const calls = 2 + Math.floor(Math.random() * 2);
+    let delay = 0;
+    for (let i = 0; i < calls; i++) {
+      this.tone({
+        freq: 1500 + Math.random() * 350,
+        to: 1150 + Math.random() * 250,
+        dur: 0.16,
+        gain: 0.02,
+        type: 'sine',
+        delay,
+        attack: 0.02,
+      });
+      delay += 0.18 + Math.random() * 0.1;
+    }
   }
 }

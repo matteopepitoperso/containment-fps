@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const _eye = new THREE.Vector3();
 const _target = new THREE.Vector3();
@@ -118,6 +119,72 @@ function addBotCylinder(parent, radius, length, mat, x, y, z) {
   return mesh;
 }
 
+// Bake the static meshes of one parent into one mesh per material. Siblings
+// never move relative to each other, so the pose is safe to freeze.
+function mergeStaticMeshes(parent) {
+  const buckets = new Map();
+  const sources = [];
+
+  for (const child of [...parent.children]) {
+    if (!child.isMesh || child.isSkinnedMesh) continue;
+    const key = child.material.uuid;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { material: child.material, meshes: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.meshes.push(child);
+    sources.push(child);
+  }
+
+  const kept = [];
+  for (const bucket of buckets.values()) {
+    const meshes = bucket.meshes;
+    if (meshes.length === 1) {
+      kept.push(meshes[0]);
+      continue;
+    }
+
+    const geos = [];
+    for (const mesh of meshes) {
+      mesh.updateMatrix();
+      let geo = mesh.geometry.clone();
+      // boxes are indexed, rounded boxes are not, so flatten everything first
+      if (geo.index) {
+        const flat = geo.toNonIndexed();
+        geo.dispose();
+        geo = flat;
+      }
+      for (const name of Object.keys(geo.attributes)) {
+        if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+      }
+      geo.clearGroups();
+      geo.applyMatrix4(mesh.matrix);
+      geos.push(geo);
+    }
+
+    const geometry = mergeGeometries(geos, false);
+    for (const geo of geos) geo.dispose();
+    if (!geometry) {
+      kept.push(...meshes);
+      continue;
+    }
+
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, bucket.material);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    kept.push(mesh);
+  }
+
+  for (const mesh of sources) {
+    if (kept.includes(mesh)) continue;
+    parent.remove(mesh);
+  }
+  return kept;
+}
+
 class Enemy {
   constructor(manager, typeKey, wave, position) {
     this.manager = manager;
@@ -164,6 +231,10 @@ class Enemy {
     this.coverPos = null;
     this.coverTimer = 0;
     this.wantsCover = false;
+    this.peeking = false;
+    this.peekTimer = 0;
+    this.duck = 0;
+    this.duckTarget = 0;
 
     this.animTime = Math.random() * 10;
     this.distance = 999;
@@ -446,6 +517,36 @@ class Enemy {
     this.armR = armR;
     this.torso = torso;
     this.headGroup = headGroup;
+
+    this._optimize();
+  }
+
+  // One draw per material instead of one per body part.
+  _optimize() {
+    mergeStaticMeshes(this.gun);
+
+    for (const m of mergeStaticMeshes(this.headGroup)) {
+      m.userData = { enemy: this, part: 'head' };
+    }
+
+    const limbs = [this.armL, this.armR, this.legL, this.legR, this.kneeL, this.kneeR];
+    for (const group of limbs) {
+      for (const m of mergeStaticMeshes(group)) {
+        m.userData = { enemy: this, part: 'body' };
+      }
+    }
+
+    for (const m of mergeStaticMeshes(this.group)) {
+      m.userData = { enemy: this, part: 'body' };
+    }
+
+    // the breathing torso mesh is part of the merged body now
+    this.torso = null;
+
+    this._hitParts = [];
+    this.group.traverse((o) => {
+      if (o.isMesh && o.userData.enemy === this) this._hitParts.push(o);
+    });
   }
 
   registerHitMeshes(list) {
@@ -512,7 +613,7 @@ class Enemy {
     this.losTimer -= dt;
     if (this.losTimer <= 0) {
       this.losTimer = 0.2 + Math.random() * 0.18;
-      _eye.set(this.position.x, this.position.y + 1.62, this.position.z);
+      _eye.set(this.position.x, this.position.y + 1.62 - this.duck * 0.3, this.position.z);
       _target.copy(player.camera.position);
       this.hasLOS = !player.dead && dist < 60 && this.world.lineOfSight(_eye, _target);
 
@@ -533,6 +634,8 @@ class Enemy {
     this._moveX = 0;
     this._moveZ = 0;
     this._speed = 0;
+
+    if (this.state !== 'cover') this.duckTarget = 0;
 
     if (this.state === 'patrol') this._patrol(dt);
     else if (this.state === 'cover') this._cover(dt, player, dx, dz, dist);
@@ -579,6 +682,8 @@ class Enemy {
         this.state = 'cover';
         this.coverTimer = 4.5;
         this.burstLeft = 0;
+        this.peeking = false;
+        this.peekTimer = 0.7 + Math.random() * 0.5;
         return;
       }
     }
@@ -628,26 +733,54 @@ class Enemy {
   _cover(dt, player, dx, dz, dist) {
     this.coverTimer -= dt;
 
+    let inPosition = true;
     if (this.coverPos) {
       const cx = this.coverPos.x - this.position.x;
       const cz = this.coverPos.z - this.position.z;
       const cd = Math.hypot(cx, cz);
       if (cd > 0.85) {
+        inPosition = false;
         this._moveX = cx / cd;
         this._moveZ = cz / cd;
-        this._speed = this.speed * 1.15;
+        this._speed = this.speed * 1.15 * (1 - this.duck * 0.5);
         this.targetYaw = Math.atan2(-this._moveX, -this._moveZ);
       } else if (this.hasLOS) {
         this.targetYaw = Math.atan2(-dx, -dz);
       }
     }
 
-    if (this.hasLOS && dist < 45 && this.reaction <= 0 && !player.dead) this._tickFire(dt, player);
+    // in position the bot ducks behind the wall, then pops up to fire a burst
+    if (inPosition) {
+      this.peekTimer -= dt;
+      if (this.peekTimer <= 0) {
+        this.peeking = !this.peeking;
+        this.peekTimer = this.peeking
+          ? 1.0 + Math.random() * 0.7
+          : 0.8 + Math.random() * 0.7;
+        if (!this.peeking) this.burstLeft = 0;
+      }
+      this.duckTarget = this.peeking ? 0.1 : 1;
+      // the gun still cycles in cover, so the bot is ready when it pops up
+      if (!this.peeking && this.burstLeft <= 0) this.fireCooldown -= dt;
+    } else {
+      this.duckTarget = 0.15;
+    }
+
+    if (
+      this.peeking &&
+      this.hasLOS &&
+      dist < 45 &&
+      this.reaction <= 0 &&
+      !player.dead
+    ) {
+      this._tickFire(dt, player);
+    }
 
     if (this.coverTimer <= 0 || dist < 7) {
       this.state = 'engage';
       this.coverPos = null;
       this.burstLeft = 0;
+      this.duckTarget = 0;
       this.fireCooldown = 0.4 + Math.random() * 0.6;
     }
   }
@@ -721,11 +854,12 @@ class Enemy {
       );
       const miss = Math.hypot(px - ax * along, py - ay * along, pz - az * along);
       if (miss < 3) this.audio.whizz(miss, dist);
+      if (miss < 1.8) player.suppress?.(miss);
     }
 
     if (hit && !player.dead) {
       const damage = this.type.damage * (1 + this.wave * 0.03) * (dist > 35 ? 0.7 : 1);
-      player.damage(damage);
+      player.damage(damage, this.position);
     }
   }
 
@@ -777,9 +911,13 @@ class Enemy {
       this.vy = 0;
     }
 
+    this.duck += (this.duckTarget - this.duck) * Math.min(1, dt * 6);
+    const duck = this.duck;
+
     this.group.position.copy(this.position);
-    this.group.position.y -= this.flinch * 0.03;
-    this.group.rotation.set(this.flinch * 0.1, this.yaw, this.lean, 'YXZ');
+    this.group.position.y -= this.flinch * 0.03 + duck * 0.3;
+    // the body tips forward as it goes down behind the wall
+    this.group.rotation.set(this.flinch * 0.1 + duck * 0.14, this.yaw, this.lean, 'YXZ');
 
     if (this.blob) {
       this.blob.position.set(
@@ -799,12 +937,13 @@ class Enemy {
     this.gaitAmp += ((moving ? 1 : 0) - this.gaitAmp) * Math.min(1, dt * 5);
     this.gait += dt * (moving ? speed * (sprinting ? 2.9 : 3.3) : 1.15);
 
-    const amp = this.gaitAmp * (sprinting ? 0.9 : 0.62);
-    this.legL.rotation.x = Math.sin(this.gait) * amp;
-    this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp;
+    const amp = this.gaitAmp * (sprinting ? 0.9 : 0.62) * (1 - this.duck * 0.7);
+    // a crouch folds the thighs forward and the knees back over the walk cycle
+    this.legL.rotation.x = Math.sin(this.gait) * amp + this.duck * 0.95;
+    this.legR.rotation.x = Math.sin(this.gait + Math.PI) * amp + this.duck * 0.95;
     // the knee folds behind on the back swing, the foot lifts going forward
-    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.02;
-    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.02;
+    this.kneeL.rotation.x = -Math.max(0, -Math.sin(this.gait)) * amp * 1.3 - 0.02 - this.duck * 1.5;
+    this.kneeR.rotation.x = -Math.max(0, -Math.sin(this.gait + Math.PI)) * amp * 1.3 - 0.02 - this.duck * 1.5;
 
     // the free arm swings, the gun arm only bounces
     this.armL.rotation.x = -0.12 + Math.sin(this.gait + Math.PI) * amp * 0.5;
