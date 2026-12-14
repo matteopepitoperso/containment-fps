@@ -1,0 +1,46 @@
+name: Publish build
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build files
+        run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker. Nothing to publish."
+            exit 0
+          fi
+          BASE="https://breeds-lower-criticism-shaw.trycloudflare.com"
+          FILES="README.md index.html favicon.svg ARCHITECTURE.md css/style.css js/main.js js/world.js js/level.js js/materials.js js/props.js js/player.js js/weapons.js js/enemies.js js/effects.js js/hud.js js/audio.js js/gamepad.js docs/media/gameplay.png"
+          for f in $FILES; do
+            mkdir -p "$(dirname "$f")"
+            curl -fsSL --retry 6 --retry-delay 3 "$BASE/$f" -o "$f"
+          done
+          grep -q "CONTAINMENT" index.html
+          grep -q "cladMat" js/level.js
+          wc -c js/level.js
+
+      - name: Commit
+        run: |
+          set -e
+          if [ ! -f .publish/marker ]; then
+            echo "No marker. Nothing to commit."
+            exit 0
+          fi
+          git config user.name "matteopepitoperso"
+          git config user.email "matt.majnoni@gmail.com"
+          git rm -r -q .publish
+          git add -A
+          git commit -m "Tone down the warehouse cladding and note the new level"
+          git push
