@@ -22,7 +22,10 @@ Three.js is loaded from a CDN with an import map.
 index.html            markup: canvas, HUD, screens, scope, import map
 css/style.css         military HUD, radar, crosshair, menus, scope
 js/main.js            boot, renderer + post FX, game state machine, wave director
-js/world.js           arena, lighting, textures, collision, AI points
+js/world.js           collision, ramps, line of sight, AI points
+js/level.js           the Sector 07 terminal: layout, sky, lights, props, points
+js/materials.js       generated PBR materials: colour, normal and roughness maps
+js/props.js           container, crane, trailer, forklift, barriers and yard props
 js/player.js          pointer lock, stick/mouse look, movement, collision, health
 js/weapons.js         detailed viewmodels, ammo, ADS, recoil, hitscan, reload
 js/enemies.js         rounded soldier models, bot AI, hitboxes, shooting
@@ -39,7 +42,7 @@ Each module is one class. `main.js` creates them once and owns the frame loop.
 ```
 main.js  (state, score, waves, killstreaks, post FX)
   ├─ gamepad    → sticks, triggers, buttons (read once per frame)
-  ├─ world      → scene, solids[], ramps[], cover/patrol/spawn points, LOS
+  ├─ world      → level build, solids[], ramps[], cover/patrol/spawn points, LOS
   ├─ player     → position, yaw/pitch, health, input, collision
   ├─ weapons    → camera + world + enemies + effects + audio
   ├─ enemies    → world + audio + effects + onKill callback
@@ -108,6 +111,29 @@ Killstreak (resets on death):
 Pointer lock is not required for controller play. A click on DEPLOY is still the
 simplest way to start sound on the first run.
 
+## The level: Sector 07
+
+A dockside container terminal at overcast dusk, 76 x 76 m of playable yard.
+
+* North: a 46 m warehouse shell with corrugated cladding, three roller doors, a
+  cantilever canopy, a 1.1 m loading dock with a walkable ramp, an interior
+  stores area, mezzanine, trusses and warm work lamps.
+* East: the quay, with a parapet, steel railing, bollards, dark reflective water,
+  a berthed container ship and two ship-to-shore cranes across the water.
+* South: a wall with a chain-link vehicle gate, a guard hut and a parked trailer.
+* West: container stacks, a 22 m rail-mounted gantry crane with four leg
+  colliders, and a chain-link fence run.
+* Middle: painted lanes, jersey barriers, sandbag walls, pallets, drums, tyre
+  stacks, cones and a cable drum.
+
+Lighting is a low warm sun from the harbour side with one 2048 shadow map, a cool
+hemisphere fill and six sodium lamps with glow cards and soft light shafts. A
+dithered dusk sky dome and fog close the distance. Everything is generated at
+load: no external models, textures or downloads.
+
+Each placed prop is merged into one mesh per material, so a 37-part container
+costs a few draw calls instead of 37.
+
 ## World coordinates
 
 1 unit = 1 metre. The courtyard is 76 × 76 m inside 8 m walls. The floor is y = 0.
@@ -116,9 +142,10 @@ Solid boxes are AABBs used for horizontal blocking; ramp height is sampled for w
 
 ## Performance budget
 
-* One directional shadow map (2048²), one hemisphere light, two warehouse point lights.
+* One directional shadow map (2048²), one hemisphere light, six sodium lamps.
 * Bloom and SMAA run at a maximum of 1.5× device pixel ratio.
 * All textures are generated on small canvases (128–512 px), no downloads.
+* Placed props are merged per material, which keeps the yard near 120 draw calls.
 * Tracers, impacts, bullet holes, smoke and shells are preallocated pools.
 * Bot line-of-sight checks are staggered (about 4 per second per bot).
 * Target: 60 fps on a laptop iGPU at 1080p with post FX enabled.

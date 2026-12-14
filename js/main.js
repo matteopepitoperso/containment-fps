@@ -134,11 +134,11 @@ const world = new World(scene);
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x2d3a40);
+  envScene.background = new THREE.Color(0x27313a);
 
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(40, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0x43586a, side: THREE.BackSide }),
+    new THREE.MeshBasicMaterial({ color: 0x3b4d5e, side: THREE.BackSide }),
   );
   envScene.add(sky);
 
@@ -151,10 +151,10 @@ const world = new World(scene);
   envScene.add(ground);
 
   const sun = new THREE.Mesh(
-    new THREE.PlaneGeometry(22, 22),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 6, 4.4) }),
+    new THREE.PlaneGeometry(26, 26),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(8.4, 5.4, 3.3) }),
   );
-  sun.position.set(16, 20, -14);
+  sun.position.set(22, 9, 16);
   sun.lookAt(0, 0, 0);
   envScene.add(sun);
 
@@ -389,8 +389,8 @@ let menuAngle = 0;
 
 function updateMenuCamera(dt) {
   menuAngle += dt * 0.05;
-  camera.position.set(Math.cos(menuAngle) * 33, 15, Math.sin(menuAngle) * 33);
-  camera.lookAt(0, 2.2, 0);
+  camera.position.set(Math.cos(menuAngle) * 31, 13.5, Math.sin(menuAngle) * 31);
+  camera.lookAt(0, 3.2, -7);
   if (Math.abs(camera.fov - 62) > 0.1) {
     camera.fov = 62;
     camera.updateProjectionMatrix();
