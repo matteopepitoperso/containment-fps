@@ -67,6 +67,11 @@ export function buildLevel(world) {
     }
     return mat;
   };
+  const cladMat = paint[1].clone();
+  cladMat.metalness = 0.2;
+  cladMat.roughness = 0.84;
+  cladMat.color.setHex(0x9caeb6);
+
   const wallMat = tiled(m.concrete, 18, 2);
   const whWallMat = tiled(m.concrete, 10, 2);
   const cityMat = m.facade.clone();
@@ -388,11 +393,11 @@ export function buildLevel(world) {
   ];
   for (const [px, pw] of piers) {
     plate(pw, 2.4, 1.0, px, 1.2, WH.zFront, m.concrete);
-    plate(pw, 7.0, 1.0, px, 5.9, WH.zFront, paint[1]);
+    plate(pw, 7.0, 1.0, px, 5.9, WH.zFront, cladMat);
     plate(pw + 0.3, 0.5, 1.3, px, 2.55, WH.zFront, m.concrete, { solid: false });
   }
   for (const dx of doorX) {
-    plate(doorW + 0.6, 3.6, 1.0, dx, 7.6, WH.zFront, paint[1], {
+    plate(doorW + 0.6, 3.6, 1.0, dx, 7.6, WH.zFront, cladMat, {
       solid: false,
     });
     plate(doorW + 0.9, 0.35, 1.4, dx, doorH + 0.2, WH.zFront, m.steelDark, { solid: false });

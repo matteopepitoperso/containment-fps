@@ -4,7 +4,7 @@ A fast, Call of Duty-style first-person shooter that runs in the browser.
 Hold a dockside courtyard against endless waves of hostiles. Built with
 Three.js and plain JavaScript. There is no build step.
 
-**[Play CONTAINMENT in your browser](https://containment-fps-8nli4p.freebuff.site/)**
+**[Play CONTAINMENT in your browser](https://matteopepitoperso.github.io/containment-fps/)**
 
 ![Gameplay](docs/media/gameplay.png)
 
@@ -12,8 +12,12 @@ Three.js and plain JavaScript. There is no build step.
 
 - Wave survival. Each wave brings more and tougher hostiles, up to 8 alive at once.
 - Full controller support for PS5 and Xbox pads, with analog move, look, fire and aim.
-- Realistic look: rounded models, metal and rough materials, reflection light probes,
-  glow, edge smoothing, hard sunlight and long shadows.
+- One hand-built level: a dockside container terminal at dusk. A corrugated
+  warehouse with a loading dock, container lanes, a gantry crane, the quay with
+  dark water and a container ship, and a gate yard.
+- Realistic look: rounded models, metal and rough materials, generated colour,
+  normal and roughness maps, wet ground, reflection probes, glow, edge smoothing,
+  hard sunlight and long shadows.
 - Two weapons: KA-7 assault rifle and M-90 sniper with an 8x scope.
 - Killstreak rewards: UAV radar at 3 kills, rapid fire at 5 kills.
 - HUD with radar, kill feed, hit markers, damage flash and end-of-run stats.
