@@ -28,7 +28,7 @@ js/materials.js       generated PBR materials: colour, normal and roughness maps
 js/props.js           container, crane, trailer, forklift, barriers and yard props
 js/player.js          pointer lock, stick/mouse look, movement, collision, health
 js/weapons.js         detailed viewmodels, ammo, ADS, recoil, hitscan, reload
-js/enemies.js         rounded soldier models, bot AI, hitboxes, shooting
+js/enemies.js         human-sized soldier models, bot AI, hitboxes, shooting
 js/gamepad.js         standard-mapping gamepad reader with edge detection
 js/effects.js         tracers, impacts, bullet holes, muzzle smoke, shell casings
 js/audio.js           synthesized gunshots, hitmarkers, reload, UAV, hits
@@ -142,6 +142,15 @@ costs a few draw calls instead of 37.
 1 unit = 1 metre. The courtyard is 76 × 76 m inside 8 m walls. The floor is y = 0.
 The loading-dock platform is 2.6 m high and has a walkable ramp (height sampled per frame).
 Solid boxes are AABBs used for horizontal blocking; ramp height is sampled for walking.
+
+## Bots
+
+Each bot is built on a 1.78 m human frame: eye line 1.68 m, shoulder width
+0.46 m, upper arm 0.29 m, forearm 0.26 m, thigh 0.44 m, shin 0.41 m and a
+0.27 m foot. The head is 0.235 m tall, so the figure is 7.5 heads. The
+uniform uses a generated camo map, while the plate carrier, pouches and
+helmet are solid tones. Faces have eyes, brows and a mouth, and each type
+wears a helmet, cap or boonie.
 
 ## Performance budget
 
